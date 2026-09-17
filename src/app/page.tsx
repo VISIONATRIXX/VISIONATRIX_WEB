@@ -6,6 +6,15 @@ import Header from "@/components/Header";
 import ScrollNavigation from "@/components/ScrollNavigation";
 import IntroLoader from "@/components/IntroLoader";
 import HeroSection from "@/components/HeroSection";
+import StudioSection from "@/components/StudioSection";
+import ServicesSection from "@/components/ServicesSection";
+import WorksSection from "@/components/WorksSection";
+import ProcessSection from "@/components/ProcessSection";
+import EngineStackSection from "@/components/EngineStackSection";
+import FeedbackSection from "@/components/FeedbackSection";
+import FAQSection from "@/components/FAQSection";
+import ContactSection from "@/components/ContactSection";
+import Footer from "@/components/Footer";
 import type Lenis from "lenis";
 
 // Load Three.js 3D backdrop client-side only
@@ -14,17 +23,6 @@ const Scene3D = dynamic(() => import("@/components/Scene3D"), { ssr: false });
 // Load CustomCursor & FPSProfiler client-side only
 const CustomCursor = dynamic(() => import("@/components/CustomCursor"), { ssr: false });
 const FPSProfiler = dynamic(() => import("@/components/FPSProfiler"), { ssr: false });
-
-// Dynamically load all sections below the fold for optimized bundle splitting and Time-to-Interactive (TTI)
-const StudioSection = dynamic(() => import("@/components/StudioSection"), { ssr: false });
-const ServicesSection = dynamic(() => import("@/components/ServicesSection"), { ssr: false });
-const WorksSection = dynamic(() => import("@/components/WorksSection"), { ssr: false });
-const ProcessSection = dynamic(() => import("@/components/ProcessSection"), { ssr: false });
-const EngineStackSection = dynamic(() => import("@/components/EngineStackSection"), { ssr: false });
-const FeedbackSection = dynamic(() => import("@/components/FeedbackSection"), { ssr: false });
-const FAQSection = dynamic(() => import("@/components/FAQSection"), { ssr: false });
-const ContactSection = dynamic(() => import("@/components/ContactSection"), { ssr: false });
-const Footer = dynamic(() => import("@/components/Footer"), { ssr: false });
 
 export default function Home() {
   const [showIntro, setShowIntro] = useState(true);
@@ -187,15 +185,11 @@ export default function Home() {
         {/* Persistent 3D WebGL background — pre-warmed for 120 FPS performance */}
         <Scene3D />
 
-        {/* Header Sticky Navigation */}
-        {!showIntro && (
+        {/* Header Sticky Navigation & Right Vertical Dot Indicators */}
+        <div className={showIntro ? "opacity-0 pointer-events-none" : "opacity-100 transition-opacity duration-500"}>
           <Header activeSection={activeSection} onNavClick={scrollToSection} />
-        )}
-
-        {/* Right vertical dot indicators */}
-        {!showIntro && (
           <ScrollNavigation activeSection={activeSection} onDotClick={scrollToSection} />
-        )}
+        </div>
 
         {/* Core Sections Container */}
         <main className={`snap-container ${showIntro ? "pointer-events-none h-screen overflow-hidden" : "w-full"}`}>
