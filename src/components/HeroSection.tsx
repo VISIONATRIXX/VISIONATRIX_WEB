@@ -95,7 +95,7 @@ const HeroSection = memo(function HeroSection({ onCtaClick, triggerEntrance = fa
               </span>
             ))}
             <span className="sr-only">
-              VISIONATRIX TECHNOLOGIES — AI Automation, WebGL Engineering &amp; Creative Technology Studio
+              {" TECHNOLOGIES — AI Automation, WebGL Engineering & Creative Technology Studio"}
             </span>
           </h1>
 

@@ -85,6 +85,11 @@ export async function POST(request: Request) {
 
     const secretPasscode = getAdminPasscode();
 
+    const isHttps =
+      request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https" ||
+      request.url.startsWith("https://");
+    const useSecureCookie = process.env.NODE_ENV === "production" && isHttps;
+
     if (timingSafeCompare(passcode, secretPasscode)) {
       const response = NextResponse.json({ success: true });
 
@@ -93,7 +98,7 @@ export async function POST(request: Request) {
 
       response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: useSecureCookie,
         sameSite: "lax",
         maxAge: SESSION_MAX_AGE_SECONDS,
         path: "/",
@@ -113,7 +118,7 @@ export async function POST(request: Request) {
 
       response.cookies.set(RATE_LIMIT_COOKIE_NAME, newRateLimitToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: useSecureCookie,
         sameSite: "lax",
         maxAge: Math.ceil(RATE_LIMIT_WINDOW_MS / 1000),
         path: "/",
