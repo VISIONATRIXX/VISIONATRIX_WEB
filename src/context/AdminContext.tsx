@@ -21,6 +21,10 @@ export type { Project, ServiceItem, Testimonial, Proposal, AdminContextType };
 export interface AdminContextTypeExtended extends AdminContextType {
   isAdmin: boolean;
   setIsAdmin: (value: boolean) => void;
+  apiError: string | null;
+  clearApiError: () => void;
+  sessionExpired: boolean;
+  clearSessionExpired: () => void;
 }
 
 const AdminContext = createContext<AdminContextTypeExtended | undefined>(undefined);
@@ -212,6 +216,24 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+
+  const clearApiError = () => setApiError(null);
+  const clearSessionExpired = () => setSessionExpired(false);
+
+  const handleApiFailure = async (res: Response, fallbackMsg: string) => {
+    if (res.status === 401) {
+      setSessionExpired(true);
+      setIsAdmin(false);
+      setApiError("Admin session expired. Please sign in again.");
+      return "Admin session expired. Please sign in again.";
+    }
+    const errBody = await res.json().catch(() => ({}));
+    const msg = errBody?.error || fallbackMsg;
+    setApiError(msg);
+    return msg;
+  };
 
   // Admin-only logging - only logs detailed errors when user is authenticated admin
   const log = {
@@ -248,7 +270,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     // Fetch proposals via server API (only for admin visitors to avoid 401 logs on public pages)
     async function fetchProposals() {
       try {
-        const isAdminRoute = typeof window !== "undefined" && window.location.pathname.startsWith("/admin");
+        const isAdminRoute = typeof window !== "undefined" && window.location.pathname.startsWith("/admin-1411");
         if (!isAdminRoute) return;
 
         const res = await fetch("/api/admin/proposals");
@@ -266,6 +288,21 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     fetchPublicData();
     fetchProposals();
   }, []);
+
+  const refreshProposals = async () => {
+    try {
+      const res = await fetch("/api/admin/proposals");
+      if (res.ok) {
+        const { data } = await res.json();
+        setProposals((data || []).map(mapProposalFromDb));
+      } else if (res.status === 401) {
+        setSessionExpired(true);
+        setIsAdmin(false);
+      }
+    } catch {
+      setApiError("Network error while loading proposals.");
+    }
+  };
 
   // Supabase Realtime subscriptions for live synchronization (public read-only tables)
   useEffect(() => {
@@ -358,6 +395,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       id: nextId
     };
 
+    const prevProjects = projects;
     setProjects(prev => [...prev, newProj]);
 
     try {
@@ -373,19 +411,18 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        await supabase.from("projects").insert([dbProj]);
+        setProjects(prevProjects);
+        await handleApiFailure(res, "Failed to add project");
       }
     } catch (error) {
-      log.error("Failed to add project via API, falling back to client SDK:", formatErrorMsg(error));
-      const dbProj = {
-        ...mapProjectToDb(pWithSeqSubtitle as Project),
-        id: nextId
-      };
-      await supabase.from("projects").insert([dbProj]);
+      setProjects(prevProjects);
+      setApiError("Network error while adding project.");
+      log.error("Failed to add project via API:", formatErrorMsg(error));
     }
   };
 
   const updateProject = async (id: string, p: Project) => {
+    const prevProjects = projects;
     setProjects(prev => prev.map(item => (item.id === id ? p : item)));
 
     try {
@@ -398,17 +435,18 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        await supabase.from("projects").update(dbProj).eq("id", id);
+        setProjects(prevProjects);
+        await handleApiFailure(res, "Failed to update project");
       }
     } catch (error) {
-      log.error("Failed to update project via API, falling back to client SDK:", formatErrorMsg(error));
-      const dbProj = mapProjectToDb(p);
-      await supabase.from("projects").update(dbProj).eq("id", id);
+      setProjects(prevProjects);
+      setApiError("Network error while updating project.");
+      log.error("Failed to update project via API:", formatErrorMsg(error));
     }
   };
 
   const deleteProject = async (id: string) => {
-    // Optimistically remove from state immediately so UI updates instantly
+    const prevProjects = projects;
     setProjects(prev => prev.filter(item => item.id !== id));
 
     try {
@@ -419,15 +457,18 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        await supabase.from("projects").delete().eq("id", id);
+        setProjects(prevProjects);
+        await handleApiFailure(res, "Failed to delete project");
       }
     } catch (error) {
-      log.error("Failed to delete project via API, falling back to client SDK:", formatErrorMsg(error));
-      await supabase.from("projects").delete().eq("id", id);
+      setProjects(prevProjects);
+      setApiError("Network error while deleting project.");
+      log.error("Failed to delete project via API:", formatErrorMsg(error));
     }
   };
 
   const reorderProjects = async (newOrder: Project[]) => {
+    const prevProjects = projects;
     try {
       setProjects(newOrder);
 
@@ -441,9 +482,12 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        log.error("Project reorder server update failed");
+        setProjects(prevProjects);
+        await handleApiFailure(res, "Project reorder server update failed");
       }
     } catch {
+      setProjects(prevProjects);
+      setApiError("Network error while reordering projects.");
       log.error("Failed to persist project reordering");
     }
   };
@@ -462,8 +506,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Failed to update service");
+        const msg = await handleApiFailure(res, "Failed to update service");
+        throw new Error(msg);
       }
 
       setServices(prev => prev.map(item => (item.id === id ? s : item)));
@@ -486,8 +530,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Failed to add testimonial");
+        const msg = await handleApiFailure(res, "Failed to add testimonial");
+        throw new Error(msg);
       }
 
       const { data } = await res.json();
@@ -511,8 +555,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Failed to update testimonial");
+        const msg = await handleApiFailure(res, "Failed to update testimonial");
+        throw new Error(msg);
       }
 
       setTestimonials(prev => prev.map(item => (item.id === id ? t : item)));
@@ -522,6 +566,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteTestimonial = async (id: string) => {
+    const prevTestimonials = testimonials;
     setTestimonials(prev => prev.filter(item => item.id !== id));
 
     try {
@@ -532,10 +577,12 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        const err = await res.json();
-        log.error("Failed to delete testimonial on server:", err);
+        setTestimonials(prevTestimonials);
+        await handleApiFailure(res, "Failed to delete testimonial");
       }
     } catch (error) {
+      setTestimonials(prevTestimonials);
+      setApiError("Network error while deleting testimonial.");
       log.error("Failed to delete testimonial:", formatErrorMsg(error));
     }
   };
@@ -543,7 +590,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   // -------------------------------------------------------------
   // Proposals CRM CRUD — via server API route
   // -------------------------------------------------------------
-  const addProposal = async (p: Omit<Proposal, "id" | "timestamp" | "status"> & { fileName?: string | null }) => {
+  const addProposal = async (p: Omit<Proposal, "id" | "timestamp" | "status"> & { fileName?: string | null }): Promise<{ success: boolean; error?: string }> => {
     try {
       const res = await fetch("/api/proposals", {
         method: "POST",
@@ -565,16 +612,21 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
           const newProp = mapProposalFromDb(result.data);
           setProposals(prev => [newProp, ...prev]);
         }
+        return { success: true };
       } else {
-        const err = await res.json();
-        log.error("Proposal submission error:", err.error || "Failed to submit proposal");
+        const err = await res.json().catch(() => ({}));
+        const msg = err.error || "Failed to submit proposal. Please try again.";
+        log.error("Proposal submission error:", msg);
+        return { success: false, error: msg };
       }
     } catch {
       log.error("Failed to submit proposal");
+      return { success: false, error: "Network error — please check your connection and try again." };
     }
   };
 
   const updateProposalStatus = async (id: string, status: Proposal["status"]) => {
+    const prevProposals = proposals;
     setProposals(prev => prev.map(item => (item.id === id ? { ...item, status } : item)));
 
     try {
@@ -585,15 +637,18 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        const err = await res.json();
-        log.error("Failed to update proposal status on server:", err);
+        setProposals(prevProposals);
+        await handleApiFailure(res, "Failed to update proposal status");
       }
     } catch (error) {
+      setProposals(prevProposals);
+      setApiError("Network error while updating proposal status.");
       log.error("Failed to update proposal status:", formatErrorMsg(error));
     }
   };
 
   const deleteProposal = async (id: string) => {
+    const prevProposals = proposals;
     setProposals(prev => prev.filter(item => item.id !== id));
 
     try {
@@ -604,10 +659,12 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (!res.ok) {
-        const err = await res.json();
-        log.error("Failed to delete proposal on server:", err);
+        setProposals(prevProposals);
+        await handleApiFailure(res, "Failed to delete proposal");
       }
     } catch (error) {
+      setProposals(prevProposals);
+      setApiError("Network error while deleting proposal.");
       log.error("Failed to delete proposal:", formatErrorMsg(error));
     }
   };
@@ -622,6 +679,11 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         isLoaded,
         isAdmin,
         setIsAdmin,
+        apiError,
+        clearApiError,
+        sessionExpired,
+        clearSessionExpired,
+        refreshProposals,
         addProject,
         updateProject,
         deleteProject,

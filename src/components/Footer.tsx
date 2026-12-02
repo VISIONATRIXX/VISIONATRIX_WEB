@@ -14,6 +14,7 @@ interface FooterProps {
 export default function Footer({ onLinkClick }: FooterProps) {
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
+  const [emailError, setEmailError] = useState("");
   const [worldTimes, setWorldTimes] = useState({
     london: "00:00:00",
     ny: "00:00:00",
@@ -48,8 +49,14 @@ export default function Footer({ onLinkClick }: FooterProps) {
 
   const handleSubscribe = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !email.includes("@")) return;
+    const trimmed = email.trim();
+    const isValidEmail = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(trimmed);
+    if (!isValidEmail) {
+      setEmailError("// Please enter a valid email address");
+      return;
+    }
 
+    setEmailError("");
     setSubscribed(true);
     confetti({
       particleCount: 50,
@@ -96,9 +103,12 @@ export default function Footer({ onLinkClick }: FooterProps) {
                 placeholder={subscribed ? "SUBSCRIPTION LOCKED" : "Secure Email..."}
                 disabled={subscribed}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (emailError) setEmailError("");
+                }}
                 className={`font-sans bg-white/[0.03] border ${
-                  subscribed ? "border-[#c5a880] text-[#c5a880]" : "border-white/10 focus:border-[#c5a880]"
+                  subscribed ? "border-[#c5a880] text-[#c5a880]" : emailError ? "border-red-500/60" : "border-white/10 focus:border-[#c5a880]"
                 } rounded-lg px-4 py-3 pr-12 text-white placeholder-white/40 focus:outline-none transition-all duration-300 w-full`}
               />
               <button
@@ -110,6 +120,11 @@ export default function Footer({ onLinkClick }: FooterProps) {
                 <Send className="w-3.5 h-3.5" />
               </button>
             </div>
+            {emailError && (
+              <span role="alert" className="text-red-400 font-mono text-[9px] tracking-wide mt-1">
+                {emailError}
+              </span>
+            )}
             {subscribed && (
               <span className="text-[#c5a880] font-mono text-[9px] tracking-wide mt-1 animate-pulse">
                 {"// Transmission secure. System registry updated."}

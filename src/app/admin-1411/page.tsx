@@ -64,7 +64,12 @@ export default function AdminPage() {
     updateProposalStatus,
     deleteProposal,
     isAdmin,
-    setIsAdmin
+    setIsAdmin,
+    apiError,
+    clearApiError,
+    sessionExpired,
+    clearSessionExpired,
+    refreshProposals
   } = useAdmin();
 
   // Authentication State
@@ -174,6 +179,8 @@ export default function AdminPage() {
       .then(data => {
         if (data.authenticated) {
           setIsAuthenticated(true);
+          setIsAdmin(true);
+          refreshProposals();
         }
       })
       .catch(() => {
@@ -185,7 +192,17 @@ export default function AdminPage() {
       { id: "2", text: "Dynamic sync with localStorage completed.", type: "success", time: new Date().toTimeString().split(" ")[0] },
       { id: "3", text: "Welcome to Visionatrix Studio Admin Portal.", type: "info", time: new Date().toTimeString().split(" ")[0] }
     ]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Automatically lock dashboard if an API call detects an expired session (401)
+  useEffect(() => {
+    if (sessionExpired && isAuthenticated) {
+      setIsAuthenticated(false);
+      setAuthError("SESSION EXPIRED — PLEASE RE-AUTHENTICATE");
+      addHudLog("Admin session expired. Re-authentication required.", "warning");
+    }
+  }, [sessionExpired, isAuthenticated]);
 
   // Time tracker for visual header
   const [systemTime, setSystemTime] = useState("");
@@ -219,6 +236,9 @@ export default function AdminPage() {
       if (res.ok && data.success) {
         setIsAuthenticated(true);
         setIsAdmin(true);
+        clearSessionExpired();
+        clearApiError();
+        refreshProposals();
         addHudLog("Administrator authenticated successfully.", "success");
       } else {
         setAuthError(data.error || "INCORRECT SECURITY PASSCODE");
@@ -799,6 +819,22 @@ export default function AdminPage() {
   // RENDER: COMPLETED PROFESSIONAL DASHBOARD SHELL
   return (
     <main className="min-h-screen bg-[#07070a] text-white/90 font-sans flex flex-col justify-between overflow-hidden">
+      {apiError && (
+        <div
+          role="alert"
+          className="bg-red-950/90 border-b border-red-500/40 px-6 py-2.5 flex items-center justify-between gap-4 text-xs font-mono text-red-200 z-50"
+        >
+          <span>[ API ERROR ] {apiError}</span>
+          <button
+            type="button"
+            onClick={clearApiError}
+            className="text-red-300 hover:text-white px-2 py-0.5 border border-red-400/30 rounded cursor-pointer"
+            aria-label="Dismiss error"
+          >
+            DISMISS
+          </button>
+        </div>
+      )}
       
       {/* HEADER BAR */}
       <header className="border-b border-white/5 bg-[#0b0b0f] px-6 py-4 flex items-center justify-between z-30 shrink-0 select-none">

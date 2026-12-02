@@ -4,7 +4,7 @@ import { useRef, useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
 import { Project } from "@/context/AdminContext";
-import { getProjectVideoUrl, getVideoEmbedUrl, getProjectThumbnailUrl } from "@/utils/media";
+import { getProjectVideoUrl, getVideoEmbedUrl, getProjectThumbnailUrl, getFallbackThumbnailUrl } from "@/utils/media";
 
 interface AllProjectsDrawerProps {
   isOpen: boolean;
@@ -31,7 +31,18 @@ function LazyVideoCard({
   const [videoReady, setVideoReady] = useState(false);
 
   const videoUrl = getProjectVideoUrl(project);
-  const displayImage = !videoUrl ? getProjectThumbnailUrl(project) : getProjectThumbnailUrl(project);
+  const displayImage = getProjectThumbnailUrl(project);
+  const fallbackImage = getFallbackThumbnailUrl(project);
+
+  const handleImgError = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget;
+    if (fallbackImage && img.dataset.triedFallback !== "1") {
+      img.dataset.triedFallback = "1";
+      img.src = fallbackImage;
+    } else {
+      img.style.display = "none";
+    }
+  };
   const isEmbedVideo = videoUrl && (videoUrl.includes("vimeo.com") || videoUrl.includes("youtube.com") || videoUrl.includes("youtu.be"));
   const isDirectVideo = videoUrl && !isEmbedVideo;
 
@@ -90,7 +101,7 @@ function LazyVideoCard({
               className={`absolute inset-0 w-full h-full object-cover object-top rounded-xl z-[1] transition-opacity duration-500 ${videoReady ? "opacity-0" : "opacity-80 group-hover:opacity-100"}`}
               loading="lazy"
               decoding="async"
-              onError={(e) => { e.currentTarget.style.display = "none"; }}
+              onError={handleImgError}
             />
           )}
           {/* Video — always visible (first frame shows as thumbnail when paused). Plays on hover. */}
@@ -117,7 +128,7 @@ function LazyVideoCard({
               className={`absolute inset-0 w-full h-full object-cover object-top rounded-xl z-[1] transition-opacity duration-300 ${isHovered ? "opacity-0" : "opacity-80"}`}
               loading="lazy"
               decoding="async"
-              onError={(e) => { e.currentTarget.style.display = "none"; }}
+              onError={handleImgError}
             />
           )}
           {isHovered && isVisible && (
@@ -138,9 +149,7 @@ function LazyVideoCard({
               alt={project.title}
               className="absolute inset-0 w-full h-full object-cover object-top rounded-xl opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-700 ease-out z-10"
               loading="lazy"
-              onError={(e) => {
-                e.currentTarget.style.display = "none";
-              }}
+              onError={handleImgError}
             />
           )}
         </div>
@@ -243,15 +252,30 @@ export default function AllProjectsDrawer({
           </div>
 
           {/* Grid of Filtered Projects — uses lazy video cards */}
-          <div className="max-w-7xl mx-auto w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-            {filteredProjects.map((project) => (
-              <LazyVideoCard
-                key={`all-${project.id}`}
-                project={project}
-                onSelectProject={onSelectProject}
-              />
-            ))}
-          </div>
+          {filteredProjects.length === 0 ? (
+            <div className="max-w-7xl mx-auto w-full py-24 flex flex-col items-center justify-center text-center gap-4 border border-white/10 rounded-2xl bg-[#09090d]">
+              <p className="font-mono text-xs tracking-[0.2em] text-white/60 uppercase">
+                NO PROJECTS MATCH CATEGORY &ldquo;{activeCategory}&rdquo;
+              </p>
+              <button
+                type="button"
+                onClick={() => onSelectCategory("ALL")}
+                className="px-5 py-2.5 bg-[#c5a880] text-black font-mono text-[10px] font-bold tracking-[0.2em] uppercase rounded-full hover:bg-[#d8be99] transition-colors cursor-pointer"
+              >
+                SHOW ALL PROJECTS
+              </button>
+            </div>
+          ) : (
+            <div className="max-w-7xl mx-auto w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+              {filteredProjects.map((project) => (
+                <LazyVideoCard
+                  key={`all-${project.id}`}
+                  project={project}
+                  onSelectProject={onSelectProject}
+                />
+              ))}
+            </div>
+          )}
         </motion.div>
       )}
     </AnimatePresence>

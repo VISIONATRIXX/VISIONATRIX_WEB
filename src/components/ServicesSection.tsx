@@ -296,7 +296,12 @@ const ServicesSection = memo(function ServicesSection({ onInquiryClick, isIntroC
     }
   };
 
-  const activeService = services[activeIndex];
+  const safeIndex = services.length > 0 ? activeIndex % services.length : 0;
+  const activeService = services[safeIndex];
+
+  if (!activeService) {
+    return null;
+  }
 
   return (
     <section 
@@ -549,13 +554,19 @@ const ServicesSection = memo(function ServicesSection({ onInquiryClick, isIntroC
             </div>
 
             {/* Mobile-only pagination dot track */}
-            <div className="flex lg:hidden justify-center items-center gap-3.5 mt-5">
-              {services.map((_, idx) => (
+            <div className="flex lg:hidden justify-center items-center gap-1 mt-5">
+              {services.map((s, idx) => (
                 <button
-                  key={idx}
+                  key={s.id}
+                  type="button"
                   onClick={() => selectService(idx)}
-                  className={`h-1 transition-all duration-300 rounded-full ${activeIndex === idx ? "w-6 bg-[#c5a880]" : "w-1.5 bg-white/20"}`}
-                />
+                  aria-label={`Select service ${s.title}`}
+                  className="p-2 flex items-center justify-center cursor-pointer focus:outline-none"
+                >
+                  <span
+                    className={`h-1.5 transition-all duration-300 rounded-full block ${activeIndex === idx ? "w-6 bg-[#c5a880]" : "w-1.5 bg-white/20"}`}
+                  />
+                </button>
               ))}
             </div>
 

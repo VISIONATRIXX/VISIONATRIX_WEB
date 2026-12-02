@@ -14,15 +14,23 @@ export default function Header({ activeSection, onNavClick }: HeaderProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const progressBarRef = useRef<HTMLDivElement>(null);
 
-  // Disable body scroll when mobile menu is open
+  // Disable body scroll when mobile menu is open & close on Escape
   useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isMobileMenuOpen) {
+        setIsMobileMenuOpen(false);
+      }
+    };
+
     if (isMobileMenuOpen) {
       document.body.style.overflow = "hidden";
+      window.addEventListener("keydown", handleKeyDown);
     } else {
       document.body.style.overflow = "";
     }
     return () => {
       document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isMobileMenuOpen]);
 
@@ -107,10 +115,12 @@ export default function Header({ activeSection, onNavClick }: HeaderProps) {
 
         <div className="max-w-[1440px] mx-auto px-6 md:px-12 flex items-center justify-between">
           {/* Logo and Brand Name */}
-          <div
-            className="flex items-center gap-3.5 cursor-pointer group"
+          <button
+            type="button"
+            className="flex items-center gap-3.5 cursor-pointer group focus:outline-none focus-visible:ring-1 focus-visible:ring-[#c5a880] rounded-sm"
             onClick={() => onNavClick("home")}
             data-cursor="home"
+            aria-label="Visionatrix Home"
           >
             {/* Actual LOGO.png */}
             <div className="relative w-10 h-10 transition-transform duration-300 group-hover:scale-110">
@@ -126,7 +136,7 @@ export default function Header({ activeSection, onNavClick }: HeaderProps) {
             <span className="font-display tracking-[0.25em] text-white text-base md:text-[17px] group-hover:text-[#c5a880] transition-colors duration-300 font-medium">
               VISIONATRIX
             </span>
-          </div>
+          </button>
 
           {/* Navigation Links */}
           <nav className="hidden lg:flex items-center gap-8 xl:gap-11">

@@ -25,6 +25,8 @@ const ContactSection = memo(function ContactSection() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [lastChannels, setLastChannels] = useState<{ whatsappUrl: string; mailtoUrl: string } | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [worldTimes, setWorldTimes] = useState({
     london: "00:00:00",
@@ -154,11 +156,19 @@ const ContactSection = memo(function ContactSection() {
     }
   };
 
-  const onSubmit = (data: FormData) => {
+  const onSubmit = async (data: FormData) => {
+    if (isSubmitting) return;
+    setSubmitError(null);
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setSubmitError("// Network offline. Please reconnect and try again.");
+      return;
+    }
+
     setIsSubmitting(true);
-    
-    // Ingest the proposal into the global state layer
-    addProposal({
+
+    // Ingest the proposal into the server API & global state layer
+    const result = await addProposal({
       fullName: data.fullName,
       email: data.email,
       organization: data.organization || "",
@@ -167,6 +177,12 @@ const ContactSection = memo(function ContactSection() {
       budget: budgetTier,
       fileName: fileName
     });
+
+    if (!result.success) {
+      setIsSubmitting(false);
+      setSubmitError(`// ${result.error || "Failed to submit proposal. Please try again."}`);
+      return;
+    }
 
     // Construct formatted text message summary
     const textMessage = `Hello Visionatrix Studio!
@@ -180,45 +196,33 @@ A new Project Proposal has been submitted:
 - Ingestion Details: ${data.details}
 - Staged Concept Brief: ${fileName || 'None'}`;
 
-    // WhatsApp Integration (wa.me)
     const encodedMsg = encodeURIComponent(textMessage);
     const whatsappUrl = `https://wa.me/919727905010?text=${encodedMsg}`;
-
-    // Email Integration (mailto)
     const mailtoUrl = `mailto:visionatrixx@gmail.com?subject=${encodeURIComponent("New Project Proposal - " + data.fullName)}&body=${encodedMsg}`;
 
-    // Trigger WhatsApp instantly in a new tab (satisfies direct click event stream bypass for pop-up blocker)
+    setLastChannels({ whatsappUrl, mailtoUrl });
+
+    // Open WhatsApp in a new tab if allowed by browser
     try {
-      window.open(whatsappUrl, "_blank");
-    } catch (e) {
-      console.error("Popup blocked:", e);
+      window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+    } catch {
+      // Fallback link is available on the success screen
     }
 
-    // Trigger Email client redirection
-    window.location.assign(mailtoUrl);
+    setIsSubmitting(false);
+    setSubmitSuccess(true);
 
-    // Simulate API pipeline delay and set success
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setSubmitSuccess(true);
-      
-      // Success Confetti
-      confetti({
-        particleCount: 150,
-        spread: 80,
-        origin: { y: 0.5 },
-        colors: ["#c5a880", "#ffffff", "#8c7353"]
-      });
+    // Success Confetti
+    confetti({
+      particleCount: 150,
+      spread: 80,
+      origin: { y: 0.5 },
+      colors: ["#c5a880", "#ffffff", "#8c7353"]
+    });
 
-      // Clear states
-      reset();
-      setFileName(null);
-
-      // Auto-hide success screen
-      setTimeout(() => {
-        setSubmitSuccess(false);
-      }, 5000);
-    }, 1500);
+    // Clear states
+    reset();
+    setFileName(null);
   };
 
   return (
@@ -273,6 +277,33 @@ A new Project Proposal has been submitted:
                   <p className="font-sans text-xs sm:text-sm text-[#9999aa] max-w-sm leading-relaxed">
                     Dossier safely logged and type-verified. Our studio architects have been notified. A secure response packet will be delivered shortly.
                   </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
+                    {lastChannels && (
+                      <>
+                        <a
+                          href={lastChannels.whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2 border border-[#c5a880]/40 text-[#c5a880] hover:bg-[#c5a880]/10 font-mono text-[10px] tracking-wider uppercase rounded-sm transition-colors"
+                        >
+                          OPEN WHATSAPP
+                        </a>
+                        <a
+                          href={lastChannels.mailtoUrl}
+                          className="px-4 py-2 border border-white/15 text-white/80 hover:border-white/40 font-mono text-[10px] tracking-wider uppercase rounded-sm transition-colors"
+                        >
+                          OPEN EMAIL CLIENT
+                        </a>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSubmitSuccess(false)}
+                      className="px-4 py-2 bg-[#c5a880] text-black font-mono text-[10px] font-bold tracking-wider uppercase rounded-sm hover:bg-[#d8be99] transition-colors cursor-pointer"
+                    >
+                      SUBMIT ANOTHER
+                    </button>
+                  </div>
                 </motion.div>
               ) : (
                 <motion.form 
@@ -416,6 +447,16 @@ A new Project Proposal has been submitted:
                       />
                       {errors.details && <span className="text-red-400 font-mono text-[9px] tracking-wider mt-0.5">{"// Ingestion specifications required"}</span>}
                     </div>
+
+                    {submitError && (
+                      <div
+                        role="alert"
+                        className="p-3 rounded border border-red-500/40 bg-red-950/40 text-red-300 font-mono text-[10px] tracking-wider flex items-center gap-2"
+                      >
+                        <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
+                        <span>{submitError}</span>
+                      </div>
+                    )}
 
                     {/* Submit Button */}
                     <button

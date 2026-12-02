@@ -64,14 +64,21 @@ export const getProjectThumbnailUrl = (project?: Project | null): string | null 
     return img;
   }
 
-  // 2. If project has a live website URL, generate a real-time site preview thumbnail via WordPress mshots
+  // 2. If project has a live website URL, generate a real-time site preview thumbnail via Microlink
   if (project.details?.liveUrl && project.details.liveUrl.trim()) {
     const rawUrl = project.details.liveUrl.trim();
     const target = rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
-    return `https://s0.wp.com/mshots/v1/${encodeURIComponent(target)}?w=800`;
+    return `https://api.microlink.io/?url=${encodeURIComponent(target)}&screenshot=true&meta=false&embed=screenshot.url`;
   }
 
   return null;
+};
+
+export const getFallbackThumbnailUrl = (project?: Project | null): string | null => {
+  if (!project?.details?.liveUrl || !project.details.liveUrl.trim()) return null;
+  const rawUrl = project.details.liveUrl.trim();
+  const target = rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`;
+  return `https://image.thum.io/get/width/800/crop/500/noanimate/${target}`;
 };
 
 export const getVideoEmbedUrl = (url: string) => {

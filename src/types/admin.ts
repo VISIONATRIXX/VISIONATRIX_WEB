@@ -85,7 +85,8 @@ export interface AdminContextType {
   deleteTestimonial: (id: string) => void;
   
   // Proposals CRM CRUD
-  addProposal: (p: Omit<Proposal, "id" | "timestamp" | "status"> & { fileName?: string | null }) => void;
+  addProposal: (p: Omit<Proposal, "id" | "timestamp" | "status"> & { fileName?: string | null }) => Promise<{ success: boolean; error?: string }>;
   updateProposalStatus: (id: string, status: Proposal["status"]) => void;
   deleteProposal: (id: string) => void;
+  refreshProposals: () => Promise<void>;
 }

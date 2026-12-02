@@ -32,6 +32,7 @@ function isPrivateHost(hostname: string): boolean {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const targetUrl = searchParams.get("url");
+  const mode = searchParams.get("mode");
 
   if (!targetUrl) {
     return new NextResponse("Missing url parameter", { status: 400 });
@@ -51,7 +52,41 @@ export async function GET(request: Request) {
     }
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000); // 8-second timeout
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+    // Fast embeddability check for SafariSandboxModal
+    if (mode === "check") {
+      try {
+        const headRes = await fetch(parsed.toString(), {
+          method: "HEAD",
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          },
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+
+        const xfo = (headRes.headers.get("x-frame-options") || "").toLowerCase();
+        const csp = (headRes.headers.get("content-security-policy") || "").toLowerCase();
+        const faMatch = csp.match(/frame-ancestors\s+([^;]+)/);
+        const faValue = faMatch ? faMatch[1].trim() : "";
+
+        const blockedByXfo = xfo.includes("deny") || xfo.includes("sameorigin");
+        const blockedByCsp = Boolean(
+          faValue && (faValue.includes("'none'") || faValue === "'self'" || !faValue.includes("*"))
+        );
+
+        return NextResponse.json({
+          embeddable: headRes.ok && !blockedByXfo && !blockedByCsp,
+          status: headRes.status,
+        });
+      } catch {
+        clearTimeout(timeoutId);
+        return NextResponse.json({ embeddable: false, status: 0 });
+      }
+    }
 
     const response = await fetch(parsed.toString(), {
       headers: {

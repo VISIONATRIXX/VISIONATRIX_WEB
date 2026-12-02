@@ -28,7 +28,8 @@ const FeedbackSection = memo(function FeedbackSection() {
   ];
 
   const TESTIMONIAL_COUNT = testimonials.length;
-  const activeTestimonial = testimonials[activeIndex] || {
+  const safeActiveIndex = TESTIMONIAL_COUNT > 0 ? activeIndex % TESTIMONIAL_COUNT : 0;
+  const activeTestimonial = testimonials[safeActiveIndex] || {
     quote: "No active testimonials.",
     author: "SYSTEM",
     role: "CONSOLE",

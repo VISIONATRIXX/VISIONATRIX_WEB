@@ -14,9 +14,50 @@ interface FAQItem {
 
 const FAQSection = memo(function FAQSection() {
   const [openId, setOpenId] = useState<string | null>("01");
-  const [selectedDate, setSelectedDate] = useState<number | null>(15);
   const [clientName, setClientName] = useState("");
   const [bookingSuccess, setBookingSuccess] = useState(false);
+  const [bookingUrls, setBookingUrls] = useState<{ whatsappUrl: string; mailtoUrl: string } | null>(null);
+
+  // Dynamic calendar based on current date (falls back to next month if no weekdays remain this month)
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+  const todayDate = now.getDate();
+
+  const daysInCurrentMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const hasRemainingWeekday = Array.from({ length: daysInCurrentMonth - todayDate + 1 }, (_, i) => todayDate + i).some(d => {
+    const dow = new Date(currentYear, currentMonth, d).getDay();
+    return dow !== 0 && dow !== 6;
+  });
+
+  const targetDate = hasRemainingWeekday
+    ? new Date(currentYear, currentMonth, 1)
+    : new Date(currentYear, currentMonth + 1, 1);
+
+  const calYear = targetDate.getFullYear();
+  const calMonth = targetDate.getMonth();
+  const monthLabel = targetDate.toLocaleString("en-US", { month: "long", year: "numeric" }).toUpperCase();
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const startOffset = targetDate.getDay();
+  const daysOfWeek = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+  const calendarCells: { day: number | null; disabled: boolean }[] = [];
+  for (let i = 0; i < startOffset; i++) {
+    calendarCells.push({ day: null, disabled: true });
+  }
+  let firstAvailableDay: number | null = null;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dow = (d + startOffset - 1) % 7;
+    const isWeekend = dow === 0 || dow === 6;
+    const isPast = hasRemainingWeekday && d < todayDate;
+    const disabled = isWeekend || isPast;
+    if (!disabled && firstAvailableDay === null) {
+      firstAvailableDay = d;
+    }
+    calendarCells.push({ day: d, disabled });
+  }
+
+  const [selectedDate, setSelectedDate] = useState<number | null>(firstAvailableDay);
 
   const faqs: FAQItem[] = [
     {
@@ -36,24 +77,6 @@ const FAQSection = memo(function FAQSection() {
     }
   ];
 
-  // Calendar setup for June 2026
-  // June 1, 2026 is a Monday.
-  const daysInJune = 30;
-  const startOffset = 1; // 1 blank space for Sunday
-  const daysOfWeek = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-  
-  const calendarCells = [];
-  // Add empty cells for Sunday offset
-  for (let i = 0; i < startOffset; i++) {
-    calendarCells.push({ day: null, disabled: true });
-  }
-  // Add June days
-  for (let d = 1; d <= daysInJune; d++) {
-    // Disable weekends for booking sync calls, or keep them selectable
-    const isWeekend = (d + startOffset - 1) % 7 === 0 || (d + startOffset - 1) % 7 === 6;
-    calendarCells.push({ day: d, disabled: isWeekend });
-  }
-
   const handleBookCall = () => {
     if (!selectedDate || clientName.trim().length < 2) return;
     
@@ -63,28 +86,27 @@ const FAQSection = memo(function FAQSection() {
 
     setClientName(sanitizedName);
 
+    const formattedDate = `${monthLabel.split(" ")[0]} ${selectedDate.toString().padStart(2, "0")}, ${calYear}`;
+
     // Format reservation sync call message
     const textMessage = `Hello Visionatrix Studio!
 
 I have requested a Sync Call reservation:
 - Client ID/Name: ${sanitizedName}
-- Reserved Date: JUNE ${selectedDate.toString().padStart(2, "0")}, 2026
+- Reserved Date: ${formattedDate}
 - Timezone: IST (GMT+5:30)`;
 
-    // WhatsApp Integration (wa.me)
     const encodedMsg = encodeURIComponent(textMessage);
     const whatsappUrl = `https://wa.me/919727905010?text=${encodedMsg}`;
-
-    // Email Integration (mailto)
     const mailtoUrl = `mailto:visionatrixx@gmail.com?subject=${encodeURIComponent("Sync Call Reservation - " + sanitizedName)}&body=${encodedMsg}`;
 
-    // Trigger redirects instantly to bypass popup blocks
+    setBookingUrls({ whatsappUrl, mailtoUrl });
+
     try {
-      window.open(whatsappUrl, "_blank");
-    } catch (e) {
-      console.error("Popup blocked:", e);
+      window.open(whatsappUrl, "_blank", "noopener,noreferrer");
+    } catch {
+      // Fallback link is shown in confirmation state
     }
-    window.location.href = mailtoUrl;
 
     setBookingSuccess(true);
     
@@ -95,11 +117,6 @@ I have requested a Sync Call reservation:
       origin: { y: 0.6 },
       colors: ["#c5a880", "#ffffff", "#8c7353"]
     });
-
-    setTimeout(() => {
-      setBookingSuccess(false);
-      setClientName("");
-    }, 4500);
   };
 
   return (
@@ -152,9 +169,8 @@ I have requested a Sync Call reservation:
                 return (
                   <div 
                     key={faq.id} 
-                    onClick={() => setOpenId(isOpen ? null : faq.id)}
                     data-cursor={isOpen ? "close" : "expand query"}
-                    className={`relative overflow-hidden rounded-sm border transition-all duration-500 group cursor-pointer p-5 sm:p-6 ${
+                    className={`relative overflow-hidden rounded-sm border transition-all duration-500 group p-5 sm:p-6 ${
                       isOpen
                         ? "border-[#c5a880]/25 bg-[#121217]/80 shadow-[0_0_30px_rgba(0,0,0,0.5)]"
                         : "border-white/5 bg-[#121217]/40 hover:border-white/10 hover:bg-[#121217]/60"
@@ -169,7 +185,12 @@ I have requested a Sync Call reservation:
                       />
                     )}
 
-                    <div className="flex justify-between items-center w-full text-left font-outfit text-xs sm:text-sm font-bold tracking-wider text-white">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenId(isOpen ? null : faq.id)}
+                      className="flex justify-between items-center w-full text-left font-outfit text-xs sm:text-sm font-bold tracking-wider text-white cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#c5a880]"
+                    >
                       <span className={`pr-4 transition-colors duration-300 font-mono ${isOpen ? "text-[#c5a880]" : "text-white/80 group-hover:text-[#c5a880]"}`}>
                         {faq.id}. {faq.question}
                       </span>
@@ -187,7 +208,7 @@ I have requested a Sync Call reservation:
                           <Plus className="w-3 h-3" />
                         )}
                       </motion.div>
-                    </div>
+                    </button>
                     
                     <AnimatePresence initial={false}>
                       {isOpen && (
@@ -274,11 +295,41 @@ I have requested a Sync Call reservation:
                         {clientName || "VISITOR"}
                       </span>
                       <span className="font-mono text-[10px] text-white/50 tracking-wider">
-                        ON JUNE {selectedDate ? selectedDate.toString().padStart(2, "0") : "—"}, 2026
+                        ON {monthLabel.split(" ")[0]} {selectedDate ? selectedDate.toString().padStart(2, "0") : "—"}, {calYear}
                       </span>
                       <p className="font-sans text-[11px] text-[#555566] leading-relaxed max-w-xs mt-1">
-                        Please proceed to the dossier form below to complete verification and secure this slot.
+                        Please proceed to the dossier form below or confirm directly via WhatsApp / Email.
                       </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
+                        {bookingUrls && (
+                          <>
+                            <a
+                              href={bookingUrls.whatsappUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3 py-1.5 border border-[#c5a880]/40 text-[#c5a880] hover:bg-[#c5a880]/10 font-mono text-[9px] tracking-wider uppercase rounded-sm transition-colors"
+                            >
+                              OPEN WHATSAPP
+                            </a>
+                            <a
+                              href={bookingUrls.mailtoUrl}
+                              className="px-3 py-1.5 border border-white/15 text-white/80 hover:border-white/40 font-mono text-[9px] tracking-wider uppercase rounded-sm transition-colors"
+                            >
+                              OPEN EMAIL
+                            </a>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBookingSuccess(false);
+                            setClientName("");
+                          }}
+                          className="px-3 py-1.5 bg-[#c5a880] text-black font-mono text-[9px] font-bold tracking-wider uppercase rounded-sm hover:bg-[#d8be99] transition-colors cursor-pointer"
+                        >
+                          NEW SLOT
+                        </button>
+                      </div>
                     </div>
 
                     <div className="mt-6 flex items-center gap-2 font-mono text-[9px] text-[#c5a880] tracking-widest opacity-80 uppercase z-10">
@@ -297,7 +348,7 @@ I have requested a Sync Call reservation:
                     {/* Month header */}
                     <div className="flex justify-between items-center mb-5">
                       <span className="font-mono text-sm font-extrabold tracking-[0.2em] text-[#c5a880] uppercase">
-                        JUNE 2026
+                        {monthLabel}
                       </span>
                       <span className="font-mono text-[9px] text-[#555566] tracking-wider uppercase flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5 text-[#c5a880]" />
@@ -327,8 +378,8 @@ I have requested a Sync Call reservation:
                             key={`day-${cell.day}`}
                             disabled={isDisabled}
                             onClick={() => setSelectedDate(cell.day)}
-                            aria-label={`Select June ${cell.day.toString().padStart(2, "0")}, 2026`}
-                            data-cursor={isDisabled ? undefined : `select june ${cell.day.toString().padStart(2, "0")}`}
+                            aria-label={`Select ${monthLabel.split(" ")[0]} ${cell.day.toString().padStart(2, "0")}, ${calYear}`}
+                            data-cursor={isDisabled ? undefined : `select ${monthLabel.split(" ")[0].toLowerCase()} ${cell.day.toString().padStart(2, "0")}`}
                             className={`aspect-square relative font-mono text-[10px] sm:text-[11px] rounded-sm flex items-center justify-center focus:outline-none transition-all duration-300 cursor-pointer ${
                               isSelected 
                                 ? "bg-[#c5a880] text-black font-extrabold shadow-[0_0_20px_rgba(197,168,128,0.4)] z-10" 
@@ -378,7 +429,7 @@ I have requested a Sync Call reservation:
                           SELECTED DATE:
                         </span>
                         <span className="font-mono text-xs text-white font-bold tracking-widest">
-                          JUNE {selectedDate ? selectedDate.toString().padStart(2, "0") : "—"}, 2026
+                          {monthLabel.split(" ")[0]} {selectedDate ? selectedDate.toString().padStart(2, "0") : "—"}, {calYear}
                         </span>
                       </div>
 

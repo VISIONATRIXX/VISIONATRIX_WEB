@@ -136,5 +136,3 @@ export async function DELETE() {
     return NextResponse.json({ success: false }, { status: 500 });
   }
 }
-
-export { SESSION_COOKIE_NAME };

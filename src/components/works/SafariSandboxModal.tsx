@@ -17,10 +17,11 @@ import {
   Minimize2, 
   RotateCcw, 
   Tablet, 
-  Minus 
+  Minus,
+  ShieldCheck
 } from "lucide-react";
 import { Project } from "@/context/AdminContext";
-import { getProjectVideoUrl, getVideoEmbedUrl } from "@/utils/media";
+import { getProjectVideoUrl, getVideoEmbedUrl, getProjectThumbnailUrl, getFallbackThumbnailUrl } from "@/utils/media";
 
 interface SafariSandboxModalProps {
   selectedProject: Project | null;
@@ -58,11 +59,50 @@ export default function SafariSandboxModal({
   showAllDrawer
 }: SafariSandboxModalProps) {
   const [isMetadataVertical, setIsMetadataVertical] = useState(false);
+  const [embedState, setEmbedState] = useState<"checking" | "embeddable" | "blocked">("checking");
+  const [useProxyFallback, setUseProxyFallback] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  const handleCloseModal = () => {
+    setIsSafariExpanded(false);
+    onClose();
+    if (!showAllDrawer) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).lenis?.start();
+    }
+  };
 
   useEffect(() => {
     setIsMetadataVertical(false);
+    setUseProxyFallback(false);
   }, [selectedProject?.id]);
+
+  // Check if liveUrl allows iframe embedding before rendering raw iframe
+  useEffect(() => {
+    const rawLiveUrl = selectedProject?.details?.liveUrl?.trim();
+    if (!rawLiveUrl || !liveMode) return;
+
+    const targetLiveUrl = rawLiveUrl.startsWith("http") ? rawLiveUrl : `https://${rawLiveUrl}`;
+    let cancelled = false;
+    setEmbedState("checking");
+
+    fetch(`/api/proxy?url=${encodeURIComponent(targetLiveUrl)}&mode=check`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) {
+          setEmbedState(data?.embeddable ? "embeddable" : "blocked");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEmbedState("blocked");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedProject?.id, selectedProject?.details?.liveUrl, liveMode, iframeKey]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -156,6 +196,122 @@ export default function SafariSandboxModal({
     }
   };
 
+  const renderLiveSandboxContent = (targetLiveUrl: string, keyPrefix: string) => {
+    if (!targetLiveUrl) {
+      return (
+        <div className="w-full flex-1 bg-[#09090d] flex flex-col items-center justify-center p-6 text-center rounded-b-[30px] border border-white/5">
+          <div className="w-12 h-12 rounded-full bg-[#c5a880]/10 border border-[#c5a880]/30 flex items-center justify-center mb-3">
+            <Globe className="w-6 h-6 text-[#c5a880]" />
+          </div>
+          <h3 className="font-outfit text-sm font-bold text-white uppercase tracking-wider mb-1">
+            NO LIVE DEPLOYMENT URL CONFIGURED
+          </h3>
+          <p className="font-sans text-xs text-white/50 max-w-xs mb-4">
+            Add a Live Website Deployment URL in the Admin Panel to enable interactive Safari Sandbox preview.
+          </p>
+        </div>
+      );
+    }
+
+    if (useProxyFallback) {
+      return (
+        <iframe
+          key={`${keyPrefix}-proxy-${iframeKey}-${sandboxDevice}`}
+          src={`/api/proxy?url=${encodeURIComponent(targetLiveUrl)}`}
+          title={`${selectedProject?.title} Proxy Preview`}
+          className="w-full flex-1 border-0 bg-[#07070b] rounded-b-[30px]"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        />
+      );
+    }
+
+    if (embedState === "checking") {
+      return (
+        <div className="w-full flex-1 bg-[#07070b] flex flex-col items-center justify-center p-6 text-center rounded-b-[30px] gap-3">
+          <div className="w-8 h-8 rounded-full border-2 border-[#c5a880]/30 border-t-[#c5a880] animate-spin" />
+          <span className="font-mono text-[10px] tracking-[0.2em] text-[#c5a880] uppercase">
+            INITIALIZING LIVE SANDBOX...
+          </span>
+        </div>
+      );
+    }
+
+    if (embedState === "blocked") {
+      const previewImg = getProjectThumbnailUrl(selectedProject);
+      const fallbackImg = getFallbackThumbnailUrl(selectedProject);
+
+      return (
+        <div className="w-full flex-1 relative bg-[#07070b] flex flex-col items-center justify-center overflow-hidden rounded-b-[30px]">
+          {previewImg && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={previewImg}
+              alt={selectedProject?.title || "Live Preview"}
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (fallbackImg && img.dataset.triedFallback !== "1") {
+                  img.dataset.triedFallback = "1";
+                  img.src = fallbackImg;
+                } else {
+                  img.style.display = "none";
+                }
+              }}
+              className="absolute inset-0 w-full h-full object-cover object-top opacity-45 blur-[1px]"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#050507] via-[#07070b]/80 to-[#050507]/70" />
+
+          <div className="relative z-10 max-w-md mx-4 p-7 rounded-2xl bg-[#0c0c12]/90 border border-[#c5a880]/30 backdrop-blur-xl text-center shadow-2xl flex flex-col items-center gap-4">
+            <div className="w-11 h-11 rounded-full bg-[#c5a880]/10 border border-[#c5a880]/30 flex items-center justify-center">
+              <ShieldCheck className="w-5 h-5 text-[#c5a880]" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="font-mono text-[9px] tracking-[0.22em] text-[#c5a880] uppercase font-bold">
+                [ PROTECTED LIVE DEPLOYMENT ]
+              </span>
+              <h4 className="font-outfit text-base font-bold text-white uppercase tracking-wider">
+                {selectedProject?.title}
+              </h4>
+              <p className="font-sans text-xs text-white/60 leading-relaxed">
+                This production site enforces strict frame-protection headers (`X-Frame-Options`). Launch it directly in a full browser tab or try proxy mode.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5 w-full pt-1">
+              <a
+                href={targetLiveUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 min-w-[160px] py-2.5 px-4 bg-[#c5a880] hover:bg-[#d8be99] text-black font-outfit text-[11px] font-bold tracking-[0.16em] uppercase rounded-lg transition-colors flex items-center justify-center gap-2"
+              >
+                <span>LAUNCH LIVE SITE</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={() => setUseProxyFallback(true)}
+                className="py-2.5 px-4 border border-white/15 hover:border-[#c5a880]/50 text-white/80 hover:text-[#c5a880] font-mono text-[10px] tracking-[0.14em] uppercase rounded-lg transition-colors cursor-pointer"
+              >
+                TRY PROXY
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <iframe
+        key={`${keyPrefix}-iframe-${iframeKey}-${sandboxDevice}`}
+        src={targetLiveUrl}
+        title={`${selectedProject?.title} Apple Safari Sandbox`}
+        className="w-full flex-1 border-0 bg-black rounded-b-[30px]"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        referrerPolicy="no-referrer-when-downgrade"
+      />
+    );
+  };
+
   return (
     <>
       {/* CASE STUDY BRIEFCASE MODAL OVERLAY */}
@@ -165,7 +321,8 @@ export default function SafariSandboxModal({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[12000] flex items-center justify-center bg-black/98 p-4 md:p-6"
+            onClick={handleCloseModal}
+            className="fixed inset-0 z-[12000] flex items-center justify-center bg-black/95 p-4 md:p-6 cursor-pointer"
             style={{ willChange: "opacity" }}
           >
             <motion.div
@@ -173,7 +330,8 @@ export default function SafariSandboxModal({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
               transition={{ type: "spring", damping: 28, stiffness: 260 }}
-              className="w-[95vw] max-w-[1550px] h-[92vh] max-h-[92vh] bg-[#07070b] border border-[#c5a880]/30 rounded-2xl relative shadow-[0_30px_100px_rgba(0,0,0,0.98)] flex flex-col overflow-hidden font-sans"
+              onClick={(e) => e.stopPropagation()}
+              className="w-[95vw] max-w-[1550px] h-[92vh] max-h-[92vh] bg-[#07070b] border border-[#c5a880]/30 rounded-2xl relative shadow-[0_30px_100px_rgba(0,0,0,0.98)] flex flex-col overflow-hidden font-sans cursor-default"
             >
               {/* Apple macOS Safari Header Bar (Full Width Top) */}
               {(() => {
@@ -196,6 +354,7 @@ export default function SafariSandboxModal({
                           }}
                           className="w-3.5 h-3.5 rounded-full bg-[#FF5F56] hover:bg-[#ff3b30] flex items-center justify-center text-black font-bold transition-all cursor-pointer shadow-[0_0_8px_rgba(255,95,86,0.5)]"
                           title="Close Window"
+                          aria-label="Close project modal"
                         >
                           <X className="w-2.5 h-2.5 opacity-0 hover:opacity-100" />
                         </button>
@@ -204,6 +363,7 @@ export default function SafariSandboxModal({
                           onClick={() => setIsSafariMinimized(!isSafariMinimized)}
                           className="w-3.5 h-3.5 rounded-full bg-[#FFBD2E] hover:bg-[#ffcc00] flex items-center justify-center text-black font-bold transition-all cursor-pointer shadow-[0_0_8px_rgba(255,189,46,0.5)]"
                           title="Minimize Window"
+                          aria-label="Minimize window"
                         >
                           <Minus className="w-2.5 h-2.5 opacity-0 hover:opacity-100" />
                         </button>
@@ -212,6 +372,7 @@ export default function SafariSandboxModal({
                           onClick={() => setIsSafariExpanded(true)}
                           className="w-3.5 h-3.5 rounded-full bg-[#27C93F] hover:bg-[#34c759] flex items-center justify-center text-black font-bold transition-all cursor-pointer shadow-[0_0_8px_rgba(39,201,63,0.5)]"
                           title="Fullscreen Sandbox"
+                          aria-label="Enter fullscreen sandbox"
                         >
                           <Maximize2 className="w-2 h-2 opacity-0 hover:opacity-100" />
                         </button>
@@ -423,33 +584,7 @@ export default function SafariSandboxModal({
                         {(() => {
                           const rawLiveUrl = selectedProject.details?.liveUrl?.trim();
                           const targetLiveUrl = rawLiveUrl ? (rawLiveUrl.startsWith("http") ? rawLiveUrl : `https://${rawLiveUrl}`) : "";
-
-                          if (!targetLiveUrl) {
-                            return (
-                              <div className="w-full flex-1 bg-[#09090d] flex flex-col items-center justify-center p-6 text-center rounded-b-[30px] border border-white/5">
-                                <div className="w-12 h-12 rounded-full bg-[#c5a880]/10 border border-[#c5a880]/30 flex items-center justify-center mb-3">
-                                  <Globe className="w-6 h-6 text-[#c5a880]" />
-                                </div>
-                                <h3 className="font-outfit text-sm font-bold text-white uppercase tracking-wider mb-1">
-                                  NO LIVE DEPLOYMENT URL CONFIGURED
-                                </h3>
-                                <p className="font-sans text-xs text-white/50 max-w-xs mb-4">
-                                  Add a Live Website Deployment URL in the Admin Panel to enable interactive Safari Sandbox preview.
-                                </p>
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <iframe
-                              key={`split-sandbox-iframe-${iframeKey}-${sandboxDevice}`}
-                              src={targetLiveUrl}
-                              title={`${selectedProject.title} Apple Safari Sandbox`}
-                              className="w-full flex-1 border-0 bg-black rounded-b-[30px]"
-                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                              referrerPolicy="no-referrer-when-downgrade"
-                            />
-                          );
+                          return renderLiveSandboxContent(targetLiveUrl, "split-sandbox");
                         })()}
 
                         {sandboxDevice === "mobile" && (
@@ -691,9 +826,13 @@ export default function SafariSandboxModal({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.3 }}
-            className="fixed inset-0 z-[100] bg-black/95 backdrop-blur-2xl flex flex-col p-2 sm:p-6 overflow-hidden select-none font-sans"
+            onClick={() => setIsSafariExpanded(false)}
+            className="fixed inset-0 z-[12500] bg-black/95 backdrop-blur-2xl flex flex-col p-2 sm:p-6 overflow-hidden select-none font-sans cursor-pointer"
           >
-            <div className="w-full h-full bg-[#0c0c12] border border-[#c5a880]/30 rounded-2xl shadow-[0_25px_80px_rgba(0,0,0,0.95)] flex flex-col overflow-hidden relative">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full h-full bg-[#0c0c12] border border-[#c5a880]/30 rounded-2xl shadow-[0_25px_80px_rgba(0,0,0,0.95)] flex flex-col overflow-hidden relative cursor-default"
+            >
               
               {/* Apple macOS Safari Header */}
               <div className="bg-[#181822] border-b border-white/10 px-5 py-3 flex flex-col gap-2.5 shrink-0 shadow-xl">
@@ -859,15 +998,11 @@ export default function SafariSandboxModal({
                     </div>
                   )}
 
-                  <iframe
-                    key={`fullscreen-sandbox-${iframeKey}-${sandboxDevice}`}
-                    src={selectedProject.details.liveUrl}
-                    title={`${selectedProject.title} Fullscreen Safari Sandbox`}
-                    className="w-full flex-1 border-0 bg-black rounded-b-[32px]"
-                    loading="lazy"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
-                  />
+                  {(() => {
+                    const rawLiveUrl = selectedProject.details?.liveUrl?.trim();
+                    const targetLiveUrl = rawLiveUrl ? (rawLiveUrl.startsWith("http") ? rawLiveUrl : `https://${rawLiveUrl}`) : "";
+                    return renderLiveSandboxContent(targetLiveUrl, "fullscreen-sandbox");
+                  })()}
 
                   {sandboxDevice === "mobile" && (
                     <div className="w-full bg-[#1a1a24] py-2 flex justify-center shrink-0 rounded-b-[36px]">

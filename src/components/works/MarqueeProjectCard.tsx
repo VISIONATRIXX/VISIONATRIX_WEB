@@ -3,7 +3,7 @@
 import { useRef, useCallback, memo, useState, useEffect } from "react";
 import { ArrowUpRight, Globe, Play, Eye } from "lucide-react";
 import { Project } from "@/context/AdminContext";
-import { getProjectVideoUrl, getVideoEmbedUrl, getProjectThumbnailUrl } from "@/utils/media";
+import { getProjectVideoUrl, getVideoEmbedUrl, getProjectThumbnailUrl, getFallbackThumbnailUrl } from "@/utils/media";
 
 interface MarqueeProjectCardProps {
   project: Project;
@@ -22,6 +22,17 @@ const MarqueeProjectCard = memo(function MarqueeProjectCard({
 
   const videoUrl = getProjectVideoUrl(project);
   const displayImage = getProjectThumbnailUrl(project);
+  const fallbackImage = getFallbackThumbnailUrl(project);
+
+  const handleImgError = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget;
+    if (fallbackImage && img.dataset.triedFallback !== "1") {
+      img.dataset.triedFallback = "1";
+      img.src = fallbackImage;
+    } else {
+      img.style.display = "none";
+    }
+  };
 
   const isEmbedVideo = videoUrl && (videoUrl.includes("vimeo.com") || videoUrl.includes("youtube.com") || videoUrl.includes("youtu.be"));
   const isDirectVideo = videoUrl && !isEmbedVideo;
@@ -107,7 +118,7 @@ const MarqueeProjectCard = memo(function MarqueeProjectCard({
                   className={`absolute inset-0 w-full h-full object-cover object-top transition-opacity duration-700 ${videoReady ? "opacity-0" : "opacity-80"}`}
                   loading="lazy"
                   decoding="async"
-                  onError={(e) => { e.currentTarget.style.display = "none"; }}
+                  onError={handleImgError}
                 />
               )}
               {isVisible && (
@@ -133,7 +144,7 @@ const MarqueeProjectCard = memo(function MarqueeProjectCard({
                   className={`absolute inset-0 w-full h-full object-cover object-top transition-all duration-500 ${isHovered ? "opacity-0 scale-105" : "opacity-80"}`}
                   loading="lazy"
                   decoding="async"
-                  onError={(e) => { e.currentTarget.style.display = "none"; }}
+                  onError={handleImgError}
                 />
               )}
               {isHovered && isVisible && (
@@ -154,7 +165,7 @@ const MarqueeProjectCard = memo(function MarqueeProjectCard({
                 className={`absolute inset-0 w-full h-full object-cover object-top transition-all duration-700 ease-out ${isHovered ? "scale-[1.06] opacity-100" : "opacity-75"}`}
                 loading="lazy"
                 decoding="async"
-                onError={(e) => { e.currentTarget.style.display = "none"; }}
+                onError={handleImgError}
               />
             )
           )}
