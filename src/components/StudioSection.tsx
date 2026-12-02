@@ -130,7 +130,7 @@ const StudioSection = memo(function StudioSection() {
             viewport={{ once: true, margin: "-50px" }}
             className="font-display text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-[0.06em] leading-[1.2] text-white flex flex-wrap gap-x-3 gap-y-1"
           >
-            {"WE ENGINEER DIGITAL LANDMARKS THAT COMMAND HUMAN RESONANCE.".split(" ").map((word, wordIndex) => {
+            {"WE ENGINEER DIGITAL LANDMARKS THAT COMMAND HUMAN RESONANCE.".split(" ").map((word, wordIndex, arr) => {
               const isGold = word === "LANDMARKS" || word === "RESONANCE.";
               return (
                 <span key={wordIndex} className="inline-block overflow-hidden py-1">
@@ -140,6 +140,7 @@ const StudioSection = memo(function StudioSection() {
                   >
                     {word}
                   </motion.span>
+                  {wordIndex < arr.length - 1 ? " " : ""}
                 </span>
               );
             })}

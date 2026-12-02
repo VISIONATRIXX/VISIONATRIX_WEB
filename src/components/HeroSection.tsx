@@ -79,7 +79,7 @@ const HeroSection = memo(function HeroSection({ onCtaClick, triggerEntrance = fa
             className="font-display text-[8vw] min-[360px]:text-[8.5vw] sm:text-6xl md:text-7xl lg:text-[6.5rem] tracking-[0.08em] text-white leading-none mb-6 text-gold-glow drop-shadow-[0_0_40px_rgba(197,168,128,0.08)] flex justify-center w-full"
           >
             {"VISIONATRIX".split("").map((char, index) => (
-              <span key={index} className="inline-block overflow-hidden py-1 px-[0.03em]">
+              <span key={index} aria-hidden="true" className="inline-block overflow-hidden py-1 px-[0.03em]">
                 <motion.span
                   initial={{ y: "0%", opacity: 1 }}
                   animate={triggerEntrance ? { y: 0, opacity: 1 } : { y: "0%", opacity: 1 }}
@@ -94,11 +94,14 @@ const HeroSection = memo(function HeroSection({ onCtaClick, triggerEntrance = fa
                 </motion.span>
               </span>
             ))}
+            <span className="sr-only">
+              VISIONATRIX TECHNOLOGIES — AI Automation, WebGL Engineering &amp; Creative Technology Studio
+            </span>
           </h1>
 
           {/* Subtext — Michroma, lighter weight, spaced, word-by-word reveal */}
           <p className="font-sans text-[11px] sm:text-xs md:text-sm tracking-[0.35em] text-white/50 mb-12 flex flex-wrap justify-center gap-x-2">
-            {"DESIGN. VISUALIZE. EXPERIENCE.".split(" ").map((word, index) => (
+            {"DESIGN. VISUALIZE. EXPERIENCE.".split(" ").map((word, index, arr) => (
               <span key={index} className="inline-block overflow-hidden py-0.5">
                 <motion.span
                   initial={{ y: "105%" }}
@@ -112,6 +115,7 @@ const HeroSection = memo(function HeroSection({ onCtaClick, triggerEntrance = fa
                 >
                   {word}
                 </motion.span>
+                {index < arr.length - 1 ? " " : ""}
               </span>
             ))}
           </p>

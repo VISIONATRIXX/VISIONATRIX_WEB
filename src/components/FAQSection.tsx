@@ -62,18 +62,28 @@ const FAQSection = memo(function FAQSection() {
   const faqs: FAQItem[] = [
     {
       id: "01",
-      question: "WHAT ARE THE MAIN RENDERING SYSTEMS USED?",
-      answer: "We prioritize Octane Render and Redshift for offline product/commercial renders, and Unreal Engine 5.5 (Lumen/Path Tracing) for spatial WebXR/virtual production sets. Custom Three.js/WebGL pipelines are compiled directly in TypeScript for interactive web portals."
+      question: "WHAT SERVICES DOES VISIONATRIX TECHNOLOGIES OFFER?",
+      answer: "VISIONATRIX TECHNOLOGIES is a creative technology studio specializing in Next.js & WebGL web engineering, custom AI automation agents (n8n, LangChain, OpenAI, Claude), Unreal Engine 5.5 real-time 3D & architectural visualization, commercial video editing, CGI advertising, and spatial XR experiences."
     },
     {
       id: "02",
-      question: "HOW LONG DOES A VOLUMETRIC CAPTURE ENGAGEMENT TAKE?",
-      answer: "Typically, scoping and mapping take 1 week, shooting takes 2-3 days on-site, and reconstruction/optimization takes 2-3 weeks depending on the polygon complexity and rendering targets (e.g. Vision Pro, mobile, or web)."
+      question: "WHAT ARE THE MAIN RENDERING & WEB SYSTEMS USED?",
+      answer: "We prioritize Octane Render and Redshift for offline product and commercial renders, and Unreal Engine 5.5 (Lumen/Path Tracing) for spatial WebXR and virtual production sets. Custom Next.js, TypeScript, and Three.js/WebGL pipelines are engineered for interactive 60/120fps web portals."
     },
     {
       id: "03",
-      question: "DO YOU ENGAGE IN SECURE SCIENTIFIC/MEDICAL VISUALIZATIONS?",
-      answer: "Yes. We maintain strict compliance standards, executing local GPU computations to preserve sensitive telemetry data. We configure custom row-level security parameters via isolated PostgreSQL databases."
+      question: "HOW LONG DOES A WEB, AI, OR 3D PROJECT TAKE?",
+      answer: "Custom Next.js websites and AI workflow automations typically launch within 2–4 weeks. Volumetric capture and Unreal Engine 5 3D engagements take 1 week for scoping and 2–3 weeks for production and GPU optimization depending on target platforms (web, mobile, or Vision Pro)."
+    },
+    {
+      id: "04",
+      question: "WHAT ARE TYPICAL PROJECT BUDGETS & ENGAGEMENT MODELS?",
+      answer: "Project engagements start from $5K–$15K for brand websites, commercial reels, and focused AI automations, scaling to $15K–$40K for full-stack SaaS platforms and WebGL portals, and $40K–$100K+ for enterprise multi-agent architectures and Unreal Engine 5 virtual production."
+    },
+    {
+      id: "05",
+      question: "DO YOU BUILD SECURE ENTERPRISE & MEDICAL VISUALIZATIONS?",
+      answer: "Yes. We enforce strict compliance and security standards, executing local GPU computations to protect sensitive telemetry data and configuring row-level security (RLS) policies on isolated PostgreSQL/Supabase databases."
     }
   ];
 

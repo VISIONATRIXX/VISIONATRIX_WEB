@@ -1,0 +1,40 @@
+# VISIONATRIX TECHNOLOGIES
+
+> Creative Technology Studio founded by Yuvraj Rathod, engineering AI automation systems, Next.js & WebGL web platforms, Unreal Engine 5 3D worlds, CGI advertising, and commercial video production for global brands.
+
+- Official Website: https://www.visionatrix.site/
+- Founder: Yuvraj Rathod (https://www.yuvrajrathod.online/)
+- Direct Contact: visionatrixx@gmail.com
+- Service Coverage: Worldwide (London, New York, Tokyo, Bengaluru)
+
+## Core Capabilities & Tech Stack
+1. **Web Development & SaaS Engineering**: Next.js, React, TypeScript, Tailwind CSS, Three.js/WebGL, GSAP, Framer Motion, Supabase PostgreSQL.
+2. **AI Automation & Autonomous Agents**: Custom n8n workflows, LangChain, AutoGen, OpenAI GPT-4o, Anthropic Claude, Gemini, ComfyUI / Flux.1 pipelines, Supabase pgvector.
+3. **Unreal Engine 5 & 3D Visualization**: Unreal Engine 5.5 (Lumen/Nanite), Octane Render, Redshift, Cinema 4D, Blender, SideFX Houdini, 3ds Max architectural renders.
+4. **Commercial Video Editing, UGC & CGI**: 4K/8K narrative cuts, DaVinci Resolve Studio, Adobe After Effects, Premiere Pro, Foundry Nuke, brand shoots.
+5. **Spatial Computing & XR**: Apple Vision Pro / visionOS USDZ experiences, interactive configurators, architectural walkthroughs.
+
+## Selected Live Web & SaaS Deployments
+- **BillingOS** — Restaurant POS & Billing SaaS Platform: https://www.billingos.online/
+- **EstateOS** — AI-Driven Real Estate CRM & Automated WhatsApp Outreach: https://estateos-os.vercel.app/
+- **Visora** — AI Context Engine & Visual Parsing MCP Server: https://visora-demo.vercel.app/
+- **Filegram** — Telegram-Powered Cloud Drive: https://filegramm.vercel.app/
+- **Sporta (BoxCrick)** — Multi-Sport Court Booking & Matchmaking SaaS: https://boxcrick.web.app/
+- **Jaimin Films** — Cinematography & Creative Agency Portal: https://jaimin-films.vercel.app/
+- **Dynamo Goa** — Luxury Lounge Bar & Sundowner Club Website: https://dynamo-goa.vercel.app/
+- **New Leap International School** — Digital Campus Portal: https://new-leap.vercel.app/
+- **Gajanand Bakery & Farsan** — Artisan Bakery Storefront: https://gajanandbakery.vercel.app/
+- **Heeya Creation** — Fashion & Boutique E-Commerce Storefront: https://www.heeyacreation.store/
+- **Anurag Editz** — Cinematographer & Visual Storyteller Portfolio: https://www.anurageditz.online/
+- **Rathod Saree Palace** — Heritage Silk & Bridal Showroom: https://saree-store-demo-five.vercel.app/
+- **Yuvraj Rathod Portfolio** — Minimalist Creative Technologist Portfolio: https://www.yuvrajrathod.online/
+
+## Frequently Asked Questions
+- **What services does VISIONATRIX TECHNOLOGIES offer?**
+  Next.js & WebGL web engineering, custom AI automation agents (n8n, LangChain, OpenAI, Claude), Unreal Engine 5.5 real-time 3D & architectural visualization, commercial video editing, CGI advertising, and spatial XR experiences.
+- **How long does a project take?**
+  Websites and AI workflow automations typically launch in 2–4 weeks. Volumetric capture and Unreal Engine 5 3D engagements take 1 week for scoping and 2–3 weeks for production and optimization.
+- **What are typical project budgets?**
+  Engagements start at $5K–$15K for brand websites, commercial reels, and focused AI automations; $15K–$40K for full-stack SaaS platforms and WebGL portals; and $40K–$100K+ for enterprise multi-agent architectures and Unreal Engine 5 virtual production.
+- **Do you enforce enterprise security and data compliance?**
+  Yes. We enforce strict PostgreSQL/Supabase Row-Level Security (RLS), HMAC-signed HttpOnly sessions, CSP/SSRF protections, and isolated local GPU pipelines for sensitive client telemetry.

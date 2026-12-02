@@ -139,13 +139,17 @@ export default function Header({ activeSection, onNavClick }: HeaderProps) {
           </button>
 
           {/* Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-8 xl:gap-11">
+          <nav aria-label="Primary Navigation" className="hidden lg:flex items-center gap-8 xl:gap-11">
             {navItems.map((item, idx) => {
               const active = isItemActive(item);
               return (
-                <button
+                <a
                   key={idx}
-                  onClick={() => onNavClick(item.id)}
+                  href={`#${item.id}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavClick(item.id);
+                  }}
                   data-cursor={`goto ${item.label.toLowerCase()}`}
                   aria-label={`Navigate to ${item.label}`}
                   className={`font-outfit text-[12.5px] tracking-[0.18em] transition-colors duration-300 cursor-pointer ${active
@@ -154,7 +158,7 @@ export default function Header({ activeSection, onNavClick }: HeaderProps) {
                     } nav-link-underline ${active ? "active" : ""}`}
                 >
                   {item.label}
-                </button>
+                </a>
               );
             })}
           </nav>

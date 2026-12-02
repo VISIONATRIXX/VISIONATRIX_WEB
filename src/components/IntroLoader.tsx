@@ -104,8 +104,7 @@ export default function IntroLoader({ onComplete, onStartDismiss }: IntroLoaderP
 
               {/* 2. Typographic Letter-by-Letter Staggered Reveal */}
               <motion.div
-                role="heading"
-                aria-level={1}
+                aria-hidden="true"
                 className="text-white font-display text-base md:text-lg tracking-[0.4em] z-10 uppercase flex justify-center items-center select-none"
                 style={{
                   textShadow: "0 0 12px rgba(255, 255, 255, 0.06)",

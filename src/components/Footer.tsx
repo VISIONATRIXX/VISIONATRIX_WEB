@@ -196,14 +196,14 @@ export default function Footer({ onLinkClick }: FooterProps) {
             CAPABILITIES MENU
           </span>
           <div className="grid grid-cols-1 gap-2.5 font-outfit font-medium text-white/60 pl-3">
-            <button onClick={() => onLinkClick("services")} className="footer-link text-left">Video Editing</button>
-            <button onClick={() => onLinkClick("services")} className="footer-link text-left">VFX Simulations</button>
-            <button onClick={() => onLinkClick("services")} className="footer-link text-left">CGI Advertising</button>
-            <button onClick={() => onLinkClick("services")} className="footer-link text-left">Environment Creation</button>
-            <button onClick={() => onLinkClick("services")} className="footer-link text-left">WebGL Web Code</button>
-            <button onClick={() => onLinkClick("services")} className="footer-link text-left">App Architectures</button>
-            <button onClick={() => onLinkClick("services")} className="footer-link text-left">AI Production Shoots</button>
-            <button onClick={() => onLinkClick("services")} className="footer-link text-left">VR & Spatial XR</button>
+            <a href="#services" onClick={(e) => { e.preventDefault(); onLinkClick("services"); }} className="footer-link text-left">Video Editing</a>
+            <a href="#services" onClick={(e) => { e.preventDefault(); onLinkClick("services"); }} className="footer-link text-left">VFX Simulations</a>
+            <a href="#services" onClick={(e) => { e.preventDefault(); onLinkClick("services"); }} className="footer-link text-left">CGI Advertising</a>
+            <a href="#services" onClick={(e) => { e.preventDefault(); onLinkClick("services"); }} className="footer-link text-left">Environment Creation</a>
+            <a href="#services" onClick={(e) => { e.preventDefault(); onLinkClick("services"); }} className="footer-link text-left">WebGL Web Code</a>
+            <a href="#services" onClick={(e) => { e.preventDefault(); onLinkClick("services"); }} className="footer-link text-left">App Architectures</a>
+            <a href="#services" onClick={(e) => { e.preventDefault(); onLinkClick("services"); }} className="footer-link text-left">AI Production Shoots</a>
+            <a href="#services" onClick={(e) => { e.preventDefault(); onLinkClick("services"); }} className="footer-link text-left">VR &amp; Spatial XR</a>
           </div>
         </div>
 
@@ -213,11 +213,11 @@ export default function Footer({ onLinkClick }: FooterProps) {
             STUDIO SYSTEM
           </span>
           <div className="grid grid-cols-1 gap-2.5 font-outfit font-medium text-white/60 pl-3">
-            <button onClick={() => onLinkClick("studio")} className="footer-link text-left">Studio Profile</button>
-            <button onClick={() => onLinkClick("process")} className="footer-link text-left">Roadmap Steps</button>
-            <button onClick={() => onLinkClick("works")} className="footer-link text-left">Metrics Audits</button>
-            <button onClick={() => onLinkClick("engine-stack")} className="footer-link text-left">Telemetry Stack</button>
-            <button onClick={() => onLinkClick("feedback")} className="footer-link text-left">B2B Feedback</button>
+            <a href="#studio" onClick={(e) => { e.preventDefault(); onLinkClick("studio"); }} className="footer-link text-left">Studio Profile</a>
+            <a href="#process" onClick={(e) => { e.preventDefault(); onLinkClick("process"); }} className="footer-link text-left">Roadmap Steps</a>
+            <a href="#works" onClick={(e) => { e.preventDefault(); onLinkClick("works"); }} className="footer-link text-left">Metrics Audits</a>
+            <a href="#engine-stack" onClick={(e) => { e.preventDefault(); onLinkClick("engine-stack"); }} className="footer-link text-left">Telemetry Stack</a>
+            <a href="#feedback" onClick={(e) => { e.preventDefault(); onLinkClick("feedback"); }} className="footer-link text-left">B2B Feedback</a>
           </div>
         </div>
 
@@ -227,7 +227,7 @@ export default function Footer({ onLinkClick }: FooterProps) {
             REGISTRIES
           </span>
           <div className="grid grid-cols-1 gap-2.5 font-outfit font-medium text-white/60 pl-3">
-            <button onClick={() => onLinkClick("contact")} className="footer-link text-left">Direct Scoping Inbox</button>
+            <a href="#contact" onClick={(e) => { e.preventDefault(); onLinkClick("contact"); }} className="footer-link text-left">Direct Scoping Inbox</a>
             <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" className="footer-link">Studio LinkedIn</a>
             <a href="https://x.com" target="_blank" rel="noopener noreferrer" className="footer-link">Studio X / Twitter</a>
             <a href="https://github.com" target="_blank" rel="noopener noreferrer" className="footer-link">Shared Github</a>
