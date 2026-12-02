@@ -302,10 +302,16 @@ export default function SafariSandboxModal({
 
     return (
       <iframe
-        key={`${keyPrefix}-iframe-${iframeKey}-${sandboxDevice}`}
+        key={`${keyPrefix}-iframe-${iframeKey}`}
         src={targetLiveUrl}
         title={`${selectedProject?.title} Apple Safari Sandbox`}
-        className="w-full flex-1 border-0 bg-black rounded-b-[30px]"
+        className={`w-full flex-1 border-0 bg-black ${
+          sandboxDevice === "mobile"
+            ? "rounded-b-[28px]"
+            : sandboxDevice === "tablet"
+            ? "rounded-xl"
+            : "rounded-none"
+        }`}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
         referrerPolicy="no-referrer-when-downgrade"
       />
@@ -321,7 +327,9 @@ export default function SafariSandboxModal({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={handleCloseModal}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) handleCloseModal();
+            }}
             className="fixed inset-0 z-[12000] flex items-center justify-center bg-black/95 p-4 md:p-6 cursor-pointer"
             style={{ willChange: "opacity" }}
           >
@@ -330,7 +338,6 @@ export default function SafariSandboxModal({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.96, opacity: 0 }}
               transition={{ type: "spring", damping: 28, stiffness: 260 }}
-              onClick={(e) => e.stopPropagation()}
               className="w-[95vw] max-w-[1550px] h-[92vh] max-h-[92vh] bg-[#07070b] border border-[#c5a880]/30 rounded-2xl relative shadow-[0_30px_100px_rgba(0,0,0,0.98)] flex flex-col overflow-hidden font-sans cursor-default"
             >
               {/* Apple macOS Safari Header Bar (Full Width Top) */}
@@ -826,11 +833,12 @@ export default function SafariSandboxModal({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.3 }}
-            onClick={() => setIsSafariExpanded(false)}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) handleCloseModal();
+            }}
             className="fixed inset-0 z-[12500] bg-black/95 backdrop-blur-2xl flex flex-col p-2 sm:p-6 overflow-hidden select-none font-sans cursor-pointer"
           >
             <div
-              onClick={(e) => e.stopPropagation()}
               className="w-full h-full bg-[#0c0c12] border border-[#c5a880]/30 rounded-2xl shadow-[0_25px_80px_rgba(0,0,0,0.95)] flex flex-col overflow-hidden relative cursor-default"
             >
               
@@ -964,6 +972,16 @@ export default function SafariSandboxModal({
                       <span>LAUNCH TAB</span>
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
+
+                    <button
+                      type="button"
+                      onClick={handleCloseModal}
+                      className="text-white/50 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+                      title="Close Preview"
+                      aria-label="Close Preview"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
                   </div>
                 </div>
 
@@ -979,14 +997,14 @@ export default function SafariSandboxModal({
               </div>
 
               {/* Fullscreen Sandbox Device Viewport Frame */}
-              <div className="flex-1 w-full h-full relative bg-[#040407] flex items-center justify-center p-4 overflow-hidden">
+              <div className="flex-1 w-full h-full relative bg-[#040407] bg-[radial-gradient(circle_at_center,rgba(197,168,128,0.05)_0%,transparent_70%)] flex items-center justify-center p-2 sm:p-4 overflow-hidden">
                 <div 
                   className={`h-full transition-all duration-500 ease-out relative flex flex-col items-center justify-center ${
                     sandboxDevice === "desktop"
                       ? "w-full rounded-none"
                       : sandboxDevice === "tablet"
-                      ? "w-[920px] max-w-full rounded-2xl border-[6px] border-[#1e1e28] shadow-[0_0_80px_rgba(0,0,0,0.95)]"
-                      : "w-[400px] max-w-full rounded-[44px] border-[8px] border-[#1a1a24] shadow-[0_0_80px_rgba(197,168,128,0.3)]"
+                      ? "w-[820px] max-w-full rounded-[24px] border-[8px] border-[#1e1e28] bg-[#1e1e28] shadow-[0_0_80px_rgba(0,0,0,0.95)]"
+                      : "w-[390px] max-w-full rounded-[44px] border-[8px] border-[#1a1a24] bg-[#1a1a24] shadow-[0_0_80px_rgba(197,168,128,0.25)]"
                   }`}
                 >
                   {sandboxDevice === "mobile" && (
