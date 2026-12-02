@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, memo } from "react";
+import { useState, useEffect, useRef, useCallback, memo } from "react";
 import { ArrowRight, Layers, Sparkles } from "lucide-react";
 import ScrollAnimatedWrapper from "./ScrollAnimatedWrapper";
 import { gsap } from "gsap";
@@ -61,6 +61,10 @@ const WorksSection = memo(function WorksSection() {
     checkMobile();
     window.addEventListener("resize", checkMobile, { passive: true });
     return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
+  const handleCloseProject = useCallback(() => {
+    setSelectedProject(null);
   }, []);
 
   const handleOpenProject = (p: Project) => {
@@ -413,7 +417,7 @@ const WorksSection = memo(function WorksSection() {
         setIsSafariExpanded={setIsSafariExpanded}
         isSafariMinimized={isSafariMinimized}
         setIsSafariMinimized={setIsSafariMinimized}
-        onClose={() => setSelectedProject(null)}
+        onClose={handleCloseProject}
         onSelectProject={handleOpenProject}
         showAllDrawer={showAllDrawer}
       />

@@ -138,16 +138,27 @@ export default function SafariSandboxModal({
     };
   }, [selectedProject]);
 
+  const onCloseRef = useRef(onClose);
+  const showAllDrawerRef = useRef(showAllDrawer);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    showAllDrawerRef.current = showAllDrawer;
+  }, [onClose, showAllDrawer]);
+
+  const isProjectOpen = Boolean(selectedProject);
+
   // Mobile Back Button Navigation closing the modal
   useEffect(() => {
-    if (!selectedProject) return;
+    if (!isProjectOpen) return;
 
     // Push state when modal opens
     window.history.pushState({ modalOpen: true }, "", "");
 
     const handlePopState = () => {
-      onClose();
-      if (!showAllDrawer) {
+      setIsSafariExpanded(false);
+      onCloseRef.current();
+      if (!showAllDrawerRef.current) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (window as any).lenis?.start();
       }
     };
@@ -161,7 +172,7 @@ export default function SafariSandboxModal({
         window.history.back();
       }
     };
-  }, [selectedProject, onClose, showAllDrawer]);
+  }, [isProjectOpen, setIsSafariExpanded]);
 
   // Mobile video kickstarter & auto-play focus
   useEffect(() => {
