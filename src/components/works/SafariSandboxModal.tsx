@@ -72,6 +72,17 @@ export default function SafariSandboxModal({
     }
   };
 
+  const toSafeLiveHref = (raw?: string | null): string => {
+    if (!raw || !raw.trim()) return "#";
+    const normalized = raw.trim().startsWith("http") ? raw.trim() : `https://${raw.trim()}`;
+    try {
+      const parsed = new URL(normalized);
+      return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : "#";
+    } catch {
+      return "#";
+    }
+  };
+
   useEffect(() => {
     setIsMetadataVertical(false);
     setUseProxyFallback(false);
@@ -532,7 +543,7 @@ export default function SafariSandboxModal({
 
                       {hasLiveSite && (
                         <a
-                          href={selectedProject.details?.liveUrl || "#"}
+                          href={toSafeLiveHref(selectedProject.details?.liveUrl)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="hidden md:flex items-center gap-1.5 text-[#c5a880] hover:text-white transition-colors bg-[#c5a880]/15 px-3 py-1.5 rounded-lg border border-[#c5a880]/30 font-bold text-[9.5px] font-mono uppercase"
@@ -789,7 +800,7 @@ export default function SafariSandboxModal({
                   <div className="flex flex-col gap-3 mt-8 pt-6 border-t border-white/10">
                     {selectedProject.details?.liveUrl && (
                       <a
-                        href={selectedProject.details.liveUrl}
+                        href={toSafeLiveHref(selectedProject.details.liveUrl)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="w-full py-3 bg-[#c5a880] hover:bg-white text-black font-outfit text-xs font-bold tracking-[0.18em] uppercase rounded-xl transition-all duration-300 shadow-[0_0_20px_rgba(197,168,128,0.35)] flex items-center justify-center gap-2 cursor-pointer active:scale-98"
@@ -975,7 +986,7 @@ export default function SafariSandboxModal({
                     </div>
 
                     <a
-                      href={selectedProject.details.liveUrl}
+                      href={toSafeLiveHref(selectedProject.details.liveUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-1.5 text-[#c5a880] hover:text-white bg-[#c5a880]/15 px-3 py-1.5 rounded-xl border border-[#c5a880]/30 font-bold text-xs font-mono uppercase transition-colors"

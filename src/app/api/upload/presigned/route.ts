@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
+import path from "path";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { validateAdminSession, unauthorizedResponse } from "@/utils/adminAuth";
+import {
+  validateAdminSession,
+  unauthorizedResponse,
+  verifySameOrigin,
+  forbiddenOriginResponse,
+} from "@/utils/adminAuth";
+import { checkRateLimit, getClientIp } from "@/utils/rateLimiter";
+import { logSecurityEvent } from "@/utils/securityLog";
 
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID;
 const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID;
@@ -9,11 +17,20 @@ const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY;
 const R2_BUCKET_NAME = process.env.R2_BUCKET_NAME || "visionatrix-web";
 const R2_PUBLIC_DOMAIN = process.env.R2_PUBLIC_DOMAIN;
 
-// Allowed MIME type prefixes
-const ALLOWED_MIME_PREFIXES = ["image/", "video/"];
+// Strict MIME & extension allowlists (explicitly excludes image/svg+xml to prevent Stored XSS)
+const ALLOWED_MIME_TO_EXT: Record<string, string[]> = {
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+  "image/webp": [".webp"],
+  "image/avif": [".avif"],
+  "image/gif": [".gif"],
+  "video/mp4": [".mp4"],
+  "video/webm": [".webm"],
+  "video/quicktime": [".mov"],
+};
+
 const MAX_FILE_SIZE_BYTES = 500 * 1024 * 1024; // 500MB
 
-// Initialize S3 client configured for Cloudflare R2 storage
 const r2Client = new S3Client({
   region: "auto",
   endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
@@ -23,83 +40,109 @@ const r2Client = new S3Client({
   },
 });
 
-import { checkRateLimit, getClientIp } from "@/utils/rateLimiter";
-
 export async function POST(req: Request) {
-  // Validate R2 configuration first
+  const ip = getClientIp(req);
+
+  if (!verifySameOrigin(req)) {
+    logSecurityEvent({ event: "csrf_origin_mismatch", ip, route: "/api/upload/presigned", method: "POST" });
+    return forbiddenOriginResponse();
+  }
+
+  // Require admin authentication first
+  if (!(await validateAdminSession())) {
+    logSecurityEvent({ event: "unauthorized_access", ip, route: "/api/upload/presigned", method: "POST" });
+    return unauthorizedResponse();
+  }
+
   if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY) {
-    console.error("Missing Cloudflare R2 environment variables on the server.");
+    logSecurityEvent({ event: "api_error", ip, route: "/api/upload/presigned", method: "POST", detail: "missing_r2_env" });
     return NextResponse.json(
-      { error: "Server Configuration Error: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, or R2_SECRET_ACCESS_KEY is missing." },
+      { error: "Upload storage is not configured on the server." },
       { status: 500 }
     );
   }
 
-  const ip = getClientIp(req);
   const rateCheck = checkRateLimit(`upload:${ip}`, 20, 60 * 1000);
   if (!rateCheck.allowed) {
+    logSecurityEvent({ event: "auth_rate_limited", ip, route: "/api/upload/presigned", method: "POST" });
     return NextResponse.json(
       { error: "Too many upload requests. Please wait a minute." },
       { status: 429 }
     );
   }
 
-  // Require admin authentication
-  if (!(await validateAdminSession())) return unauthorizedResponse();
-
   try {
-    const { fileName, contentType, fileSize } = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+    }
 
-    if (!fileName || !contentType) {
+    const { fileName, contentType, fileSize } = body as Record<string, unknown>;
+
+    if (typeof fileName !== "string" || !fileName.trim() || typeof contentType !== "string" || !contentType.trim()) {
       return NextResponse.json(
-        { error: "Missing required filename or contentType parameter." },
+        { error: "Missing required fileName or contentType parameter." },
         { status: 400 }
       );
     }
 
-    // Validate MIME type
-    const isAllowed = ALLOWED_MIME_PREFIXES.some((prefix) =>
-      contentType.toLowerCase().startsWith(prefix)
-    );
-    if (!isAllowed) {
+    const normalizedMime = contentType.toLowerCase().split(";")[0].trim();
+    const allowedExts = ALLOWED_MIME_TO_EXT[normalizedMime];
+    if (!allowedExts) {
       return NextResponse.json(
-        { error: `Content type "${contentType}" is not allowed. Only image/* and video/* are permitted.` },
+        { error: "Unsupported media type. Permitted: JPEG, PNG, WebP, AVIF, GIF, MP4, WebM, MOV." },
         { status: 400 }
       );
     }
 
-    // Validate file size if provided
-    if (fileSize && typeof fileSize === "number" && fileSize > MAX_FILE_SIZE_BYTES) {
+    // Strip any path traversal components and validate extension matches MIME
+    const baseName = path.basename(fileName.trim());
+    const ext = path.extname(baseName).toLowerCase();
+    if (!allowedExts.includes(ext)) {
       return NextResponse.json(
-        { error: `File size exceeds maximum of ${MAX_FILE_SIZE_BYTES / (1024 * 1024)}MB.` },
+        { error: "File extension does not match the declared content type." },
         { status: 400 }
       );
     }
 
-    // Generate unique filename with timestamp to prevent collisions
-    const uniqueFileName = `${Date.now()}_${fileName.replace(/[^a-zA-Z0-9.]/g, "_")}`;
+    // Require valid positive fileSize within MAX_FILE_SIZE_BYTES
+    if (typeof fileSize !== "number" || !Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_FILE_SIZE_BYTES) {
+      return NextResponse.json(
+        { error: `Invalid fileSize. Must be between 1 byte and ${MAX_FILE_SIZE_BYTES / (1024 * 1024)}MB.` },
+        { status: 400 }
+      );
+    }
+
+    const safeBase = baseName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
+    const uniqueFileName = `${Date.now()}_${safeBase}`;
     const key = `uploads/${uniqueFileName}`;
 
     const command = new PutObjectCommand({
       Bucket: R2_BUCKET_NAME,
       Key: key,
-      ContentType: contentType,
+      ContentType: normalizedMime,
+      ContentLength: Math.floor(fileSize),
       CacheControl: "public, max-age=31536000, immutable",
     });
 
-    // Generate S3 presigned URL valid for 15 minutes (900 seconds)
     const signedUrl = await getSignedUrl(r2Client, command, { expiresIn: 900 });
 
-    // Format public URL using custom subdomain or Cloudflare R2 development subdomain
     const publicUrl = R2_PUBLIC_DOMAIN
       ? `${R2_PUBLIC_DOMAIN.replace(/\/$/, "")}/${key}`
       : `https://${R2_BUCKET_NAME}.${R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${key}`;
 
+    logSecurityEvent({ event: "upload_presign", ip, route: "/api/upload/presigned", method: "POST", detail: `${normalizedMime}:${Math.floor(fileSize)}` });
     return NextResponse.json({ signedUrl, publicUrl, key });
-  } catch (err: any) {
-    console.error("Failed to generate R2 presigned URL:", err);
+  } catch (err) {
+    logSecurityEvent({
+      event: "api_error",
+      ip,
+      route: "/api/upload/presigned",
+      method: "POST",
+      detail: err instanceof Error ? err.message : "unknown",
+    });
     return NextResponse.json(
-      { error: err.message || "Failed to generate R2 presigned URL." },
+      { error: "Failed to generate upload URL." },
       { status: 500 }
     );
   }

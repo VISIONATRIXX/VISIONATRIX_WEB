@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useAdmin, Project, ServiceItem, Testimonial, Proposal } from "@/context/AdminContext";
-import { supabase } from "@/utils/supabase";
 import { getProjectVideoUrl, isVideoUrl, getVideoEmbedUrl } from "@/utils/media";
 import { 
   Lock, 

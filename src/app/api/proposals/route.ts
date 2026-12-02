@@ -1,77 +1,117 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/utils/rateLimiter";
-import { supabase } from "@/utils/supabase";
+import { getSupabaseAdmin } from "@/utils/supabaseServer";
+import { verifySameOrigin, forbiddenOriginResponse } from "@/utils/adminAuth";
+import { logSecurityEvent } from "@/utils/securityLog";
 
 const EMAIL_REGEX = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+
+  if (!verifySameOrigin(request)) {
+    logSecurityEvent({ event: "csrf_origin_mismatch", ip, route: "/api/proposals", method: "POST" });
+    return forbiddenOriginResponse();
+  }
+
   try {
-    const ip = getClientIp(request);
     // Rate limit: 5 proposal submissions per minute per IP
     const rateCheck = checkRateLimit(`proposal:${ip}`, 5, 60 * 1000);
     if (!rateCheck.allowed) {
+      logSecurityEvent({ event: "auth_rate_limited", ip, route: "/api/proposals", method: "POST" });
       return NextResponse.json(
         { error: "Too many proposal submissions. Please wait a minute before submitting again." },
         { status: 429 }
       );
     }
 
-    const body = await request.json().catch(() => ({}));
-    const { fullName, email, organization, service, details, budget, fileName } = body;
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+    }
 
-    // Validation
+    const { fullName, email, organization, service, details, budget, fileName } = body as Record<string, unknown>;
+
+    // Strict input validation
     if (!fullName || typeof fullName !== "string" || !fullName.trim()) {
       return NextResponse.json({ error: "Full name is required." }, { status: 400 });
     }
-    if (fullName.length > 100) {
+    if (fullName.trim().length > 100) {
       return NextResponse.json({ error: "Full name exceeds maximum length of 100 characters." }, { status: 400 });
     }
 
     if (!email || typeof email !== "string" || !EMAIL_REGEX.test(email.trim())) {
       return NextResponse.json({ error: "A valid email address is required." }, { status: 400 });
     }
-    if (email.length > 150) {
+    if (email.trim().length > 150) {
       return NextResponse.json({ error: "Email address exceeds maximum length of 150 characters." }, { status: 400 });
     }
 
-    if (!service || typeof service !== "string" || !service.trim()) {
-      return NextResponse.json({ error: "Service selection is required." }, { status: 400 });
+    if (!service || typeof service !== "string" || !service.trim() || service.trim().length > 100) {
+      return NextResponse.json({ error: "Valid service selection is required." }, { status: 400 });
     }
 
     if (!details || typeof details !== "string" || !details.trim()) {
       return NextResponse.json({ error: "Dossier specifications/details are required." }, { status: 400 });
     }
-    if (details.length > 2000) {
+    if (details.trim().length > 2000) {
       return NextResponse.json({ error: "Details exceed maximum length of 2000 characters." }, { status: 400 });
     }
 
-    if (!budget || typeof budget !== "string" || !budget.trim()) {
-      return NextResponse.json({ error: "Budget specification is required." }, { status: 400 });
+    if (!budget || typeof budget !== "string" || !budget.trim() || budget.trim().length > 50) {
+      return NextResponse.json({ error: "Valid budget specification is required." }, { status: 400 });
     }
 
     const sanitizedData = {
-      full_name: fullName.trim(),
-      email: email.trim().toLowerCase(),
+      full_name: fullName.trim().slice(0, 100),
+      email: email.trim().toLowerCase().slice(0, 150),
       organization: typeof organization === "string" && organization.trim() ? organization.trim().slice(0, 100) : null,
       service: service.trim().slice(0, 100),
       details: details.trim().slice(0, 2000),
       budget: budget.trim().slice(0, 50),
       file_name: typeof fileName === "string" && fileName.trim() ? fileName.trim().slice(0, 150) : null,
-      status: "Pending"
+      status: "Pending",
     };
 
-    const { data, error } = await supabase
+    const { data, error } = await getSupabaseAdmin()
       .from("proposals")
       .insert([sanitizedData])
-      .select();
+      .select("id, timestamp, status");
 
     if (error) throw error;
 
-    return NextResponse.json({ success: true, data: data?.[0] }, { status: 201 });
-  } catch (error: any) {
-    console.error("Public proposal submission error:", error);
+    logSecurityEvent({ event: "proposal_submitted", ip, route: "/api/proposals", method: "POST" });
+
     return NextResponse.json(
-      { error: error.message || "Failed to submit proposal. Please try again later." },
+      {
+        success: true,
+        data: data?.[0]
+          ? {
+              id: data[0].id,
+              timestamp: data[0].timestamp,
+              status: data[0].status,
+              full_name: sanitizedData.full_name,
+              email: sanitizedData.email,
+              organization: sanitizedData.organization,
+              service: sanitizedData.service,
+              details: sanitizedData.details,
+              budget: sanitizedData.budget,
+              file_name: sanitizedData.file_name,
+            }
+          : null,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    logSecurityEvent({
+      event: "api_error",
+      ip,
+      route: "/api/proposals",
+      method: "POST",
+      detail: error instanceof Error ? error.message : "unknown",
+    });
+    return NextResponse.json(
+      { error: "Failed to submit proposal. Please try again later." },
       { status: 500 }
     );
   }

@@ -1,26 +1,24 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import crypto from "crypto";
-import { 
-  SESSION_COOKIE_NAME, 
-  SESSION_MAX_AGE_SECONDS, 
-  createSignedToken, 
+import {
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE_SECONDS,
+  createSignedToken,
   verifySignedToken,
+  revokeSignedToken,
+  getAdminPasscode,
+  verifySameOrigin,
+  forbiddenOriginResponse,
   RATE_LIMIT_COOKIE_NAME,
   RATE_LIMIT_MAX_ATTEMPTS,
   RATE_LIMIT_WINDOW_MS,
   createRateLimitToken,
-  verifyRateLimitToken,
-  consumeRateLimitToken
+  consumeRateLimitToken,
+  getClientIp,
+  checkRateLimit,
 } from "@/utils/adminAuth";
-
-function getClientIp(request: Request): string {
-  return (
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "unknown"
-  );
-}
+import { logSecurityEvent } from "@/utils/securityLog";
 
 function timingSafeCompare(a: string, b: string): boolean {
   if (typeof a !== "string" || typeof b !== "string") return false;
@@ -33,16 +31,42 @@ function timingSafeCompare(a: string, b: string): boolean {
 
 // POST: Login with passcode
 export async function POST(request: Request) {
-  try {
-    const ip = getClientIp(request);
-    const cookieStore = await cookies();
+  const ip = getClientIp(request);
 
-    // Rate limit check using stateless token
+  if (!verifySameOrigin(request)) {
+    logSecurityEvent({ event: "csrf_origin_mismatch", ip, route: "/api/admin/verify", method: "POST" });
+    return forbiddenOriginResponse();
+  }
+
+  try {
+    // 1. Server-side IP rate limit (cannot be bypassed by dropping cookies)
+    const serverRateCheck = checkRateLimit(
+      `admin_auth:${ip}`,
+      RATE_LIMIT_MAX_ATTEMPTS,
+      RATE_LIMIT_WINDOW_MS
+    );
+    if (!serverRateCheck.allowed) {
+      const retryAfter = Math.ceil(serverRateCheck.retryAfterMs / 1000);
+      logSecurityEvent({ event: "auth_rate_limited", ip, route: "/api/admin/verify", method: "POST", detail: "server_ip_limit" });
+      return NextResponse.json(
+        { success: false, error: `TOO MANY ATTEMPTS — TRY AGAIN IN ${retryAfter}s` },
+        { status: 429, headers: { "Retry-After": String(retryAfter) } }
+      );
+    }
+
+    // 2. Signed cookie rate limit defense-in-depth
+    const cookieStore = await cookies();
     const rateLimitCookie = cookieStore.get(RATE_LIMIT_COOKIE_NAME)?.value;
-    const rateLimitResult = consumeRateLimitToken(rateLimitCookie, ip, RATE_LIMIT_MAX_ATTEMPTS, RATE_LIMIT_WINDOW_MS);
-    
+    const rateLimitResult = consumeRateLimitToken(
+      rateLimitCookie,
+      ip,
+      RATE_LIMIT_MAX_ATTEMPTS,
+      RATE_LIMIT_WINDOW_MS
+    );
+
     if (!rateLimitResult.allowed) {
       const retryAfter = Math.ceil(rateLimitResult.retryAfterMs / 1000);
+      logSecurityEvent({ event: "auth_rate_limited", ip, route: "/api/admin/verify", method: "POST", detail: "cookie_limit" });
       return NextResponse.json(
         { success: false, error: `TOO MANY ATTEMPTS — TRY AGAIN IN ${retryAfter}s` },
         { status: 429, headers: { "Retry-After": String(retryAfter) } }
@@ -51,23 +75,22 @@ export async function POST(request: Request) {
 
     const body = await request.json().catch(() => ({}));
     const passcode = typeof body?.passcode === "string" ? body.passcode.trim() : "";
-    const secretPasscode = (process.env.ADMIN_PASSCODE || "141104").trim();
 
-    if (!passcode) {
+    if (!passcode || passcode.length > 128) {
       return NextResponse.json(
         { success: false, error: "SECURITY PASSCODE IS REQUIRED" },
         { status: 400 }
       );
     }
 
+    const secretPasscode = getAdminPasscode();
+
     if (timingSafeCompare(passcode, secretPasscode)) {
-      // Clear rate limit on successful login
       const response = NextResponse.json({ success: true });
 
       const expiresAt = Date.now() + SESSION_MAX_AGE_SECONDS * 1000;
       const sessionToken = createSignedToken(expiresAt);
 
-      // Set HttpOnly session cookie
       response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
@@ -76,19 +99,18 @@ export async function POST(request: Request) {
         path: "/",
       });
 
-      // Clear rate limit cookie
       response.cookies.delete(RATE_LIMIT_COOKIE_NAME);
+      logSecurityEvent({ event: "auth_success", ip, route: "/api/admin/verify", method: "POST" });
 
       return response;
     } else {
-      // Increment rate limit on failed attempt
-      const newRateLimitToken = createRateLimitToken(ip, rateLimitResult.count + 1, rateLimitResult.resetAt);
-      
+      const newRateLimitToken = createRateLimitToken(ip, rateLimitResult.count, rateLimitResult.resetAt);
+
       const response = NextResponse.json(
         { success: false, error: "INCORRECT SECURITY PASSCODE" },
         { status: 401 }
       );
-      
+
       response.cookies.set(RATE_LIMIT_COOKIE_NAME, newRateLimitToken, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
@@ -97,10 +119,17 @@ export async function POST(request: Request) {
         path: "/",
       });
 
+      logSecurityEvent({ event: "auth_failure", ip, route: "/api/admin/verify", method: "POST" });
       return response;
     }
   } catch (error) {
-    console.error("Admin verification API error:", error);
+    logSecurityEvent({
+      event: "api_error",
+      ip,
+      route: "/api/admin/verify",
+      method: "POST",
+      detail: error instanceof Error ? error.message : "unknown",
+    });
     return NextResponse.json(
       { success: false, error: "Server error during verification" },
       { status: 500 }
@@ -119,20 +148,28 @@ export async function GET() {
     }
 
     return NextResponse.json({ authenticated: false }, { status: 401 });
-  } catch (error) {
-    console.error("Session validation error:", error);
+  } catch {
     return NextResponse.json({ authenticated: false }, { status: 500 });
   }
 }
 
-// DELETE: Logout — destroy session
-export async function DELETE() {
+// DELETE: Logout — revoke token and destroy session cookie
+export async function DELETE(request: Request) {
+  const ip = getClientIp(request);
+
+  if (!verifySameOrigin(request)) {
+    logSecurityEvent({ event: "csrf_origin_mismatch", ip, route: "/api/admin/verify", method: "DELETE" });
+    return forbiddenOriginResponse();
+  }
+
   try {
     const cookieStore = await cookies();
+    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    revokeSignedToken(token);
     cookieStore.delete(SESSION_COOKIE_NAME);
+    logSecurityEvent({ event: "session_revoked", ip, route: "/api/admin/verify", method: "DELETE" });
     return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Logout error:", error);
+  } catch {
     return NextResponse.json({ success: false }, { status: 500 });
   }
 }

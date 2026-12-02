@@ -1,38 +1,23 @@
 import { NextResponse } from "next/server";
-import { validateAdminSession, unauthorizedResponse, getClientIp, checkRateLimit } from "@/utils/adminAuth";
+import {
+  validateAdminSession,
+  unauthorizedResponse,
+  verifySameOrigin,
+  forbiddenOriginResponse,
+  getClientIp,
+} from "@/utils/adminAuth";
 import { getSupabaseAdmin } from "@/utils/supabaseServer";
+import { logSecurityEvent } from "@/utils/securityLog";
 
 const VALID_STATUSES = ["Pending", "In-Review", "Approved", "Archived"] as const;
 
-interface ProposalPayload {
-  full_name?: string;
-  email?: string;
-  organization?: string;
-  service?: string;
-  details?: string;
-  budget?: string;
-  file_name?: string;
-  status?: string;
-}
-
-function sanitizeProposalInput(data: Record<string, unknown>): ProposalPayload {
-  const sanitized: ProposalPayload = {};
-  if (typeof data.full_name === "string") sanitized.full_name = data.full_name.trim();
-  if (typeof data.email === "string") sanitized.email = data.email.trim();
-  if (typeof data.organization === "string") sanitized.organization = data.organization.trim();
-  if (typeof data.service === "string") sanitized.service = data.service.trim();
-  if (typeof data.details === "string") sanitized.details = data.details.trim();
-  if (typeof data.budget === "string") sanitized.budget = data.budget.trim();
-  if (typeof data.file_name === "string") sanitized.file_name = data.file_name.trim();
-  if (typeof data.status === "string" && VALID_STATUSES.includes(data.status as any)) {
-    sanitized.status = data.status;
-  }
-  return sanitized;
-}
-
 // GET: List all proposals (admin only — PII)
-export async function GET() {
-  if (!(await validateAdminSession())) return unauthorizedResponse();
+export async function GET(request: Request) {
+  const ip = getClientIp(request);
+  if (!(await validateAdminSession())) {
+    logSecurityEvent({ event: "unauthorized_access", ip, route: "/api/admin/proposals", method: "GET" });
+    return unauthorizedResponse();
+  }
 
   try {
     const { data, error } = await getSupabaseAdmin()
@@ -42,61 +27,100 @@ export async function GET() {
 
     if (error) throw error;
     return NextResponse.json({ data });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to fetch proposals" }, { status: 500 });
+  } catch (error) {
+    logSecurityEvent({
+      event: "api_error",
+      ip,
+      route: "/api/admin/proposals",
+      method: "GET",
+      detail: error instanceof Error ? error.message : "unknown",
+    });
+    return NextResponse.json({ error: "Failed to fetch proposals" }, { status: 500 });
   }
 }
 
-// PATCH: Update proposal status
+// PATCH: Update proposal status ONLY (mass-assignment hardened)
 export async function PATCH(request: Request) {
-  if (!(await validateAdminSession())) return unauthorizedResponse();
+  const ip = getClientIp(request);
+  if (!verifySameOrigin(request)) {
+    logSecurityEvent({ event: "csrf_origin_mismatch", ip, route: "/api/admin/proposals", method: "PATCH" });
+    return forbiddenOriginResponse();
+  }
+  if (!(await validateAdminSession())) {
+    logSecurityEvent({ event: "unauthorized_access", ip, route: "/api/admin/proposals", method: "PATCH" });
+    return unauthorizedResponse();
+  }
 
   try {
-    const body = await request.json();
-    if (!body.id || typeof body.id !== "string") {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || !body.id || typeof body.id !== "string") {
       return NextResponse.json({ error: "Missing or invalid proposal id" }, { status: 400 });
     }
 
-    const { id, ...rawUpdates } = body;
-    const sanitizedUpdates = sanitizeProposalInput(rawUpdates);
-
-    // Only allow status updates via this endpoint
-    if (!sanitizedUpdates.status) {
-      return NextResponse.json({ error: "Status is required" }, { status: 400 });
+    const status = typeof body.status === "string" ? body.status.trim() : "";
+    if (!VALID_STATUSES.includes(status as (typeof VALID_STATUSES)[number])) {
+      return NextResponse.json({ error: "Invalid or missing status value" }, { status: 400 });
     }
 
     const { data, error } = await getSupabaseAdmin()
       .from("proposals")
-      .update(sanitizedUpdates)
-      .eq("id", id)
+      .update({ status })
+      .eq("id", body.id.trim())
       .select();
 
     if (error) throw error;
-    return NextResponse.json({ data: data?.[0] });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to update proposal status" }, { status: 500 });
+    if (!data || data.length === 0) {
+      return NextResponse.json({ error: "Proposal not found" }, { status: 404 });
+    }
+
+    logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/proposals", method: "PATCH", detail: `proposal:${body.id.trim()}:status=${status}` });
+    return NextResponse.json({ data: data[0] });
+  } catch (error) {
+    logSecurityEvent({
+      event: "api_error",
+      ip,
+      route: "/api/admin/proposals",
+      method: "PATCH",
+      detail: error instanceof Error ? error.message : "unknown",
+    });
+    return NextResponse.json({ error: "Failed to update proposal status" }, { status: 500 });
   }
 }
 
 // DELETE: Delete a proposal
 export async function DELETE(request: Request) {
-  if (!(await validateAdminSession())) return unauthorizedResponse();
+  const ip = getClientIp(request);
+  if (!verifySameOrigin(request)) {
+    logSecurityEvent({ event: "csrf_origin_mismatch", ip, route: "/api/admin/proposals", method: "DELETE" });
+    return forbiddenOriginResponse();
+  }
+  if (!(await validateAdminSession())) {
+    logSecurityEvent({ event: "unauthorized_access", ip, route: "/api/admin/proposals", method: "DELETE" });
+    return unauthorizedResponse();
+  }
 
   try {
-    const body = await request.json();
-    const { id } = body;
-    if (!id || typeof id !== "string") {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || !body.id || typeof body.id !== "string") {
       return NextResponse.json({ error: "Missing or invalid proposal id" }, { status: 400 });
     }
 
     const { error } = await getSupabaseAdmin()
       .from("proposals")
       .delete()
-      .eq("id", id);
+      .eq("id", body.id.trim());
 
     if (error) throw error;
+    logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/proposals", method: "DELETE", detail: `proposal:${body.id.trim()}` });
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || "Failed to delete proposal" }, { status: 500 });
+  } catch (error) {
+    logSecurityEvent({
+      event: "api_error",
+      ip,
+      route: "/api/admin/proposals",
+      method: "DELETE",
+      detail: error instanceof Error ? error.message : "unknown",
+    });
+    return NextResponse.json({ error: "Failed to delete proposal" }, { status: 500 });
   }
 }
