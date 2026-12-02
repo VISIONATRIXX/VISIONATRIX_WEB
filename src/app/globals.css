@@ -25,6 +25,10 @@
 }
 
 /* Custom Scroll Snapping & Layout utilities */
+html {
+  scrollbar-gutter: stable;
+}
+
 html, body {
   background: var(--background);
   color: var(--foreground);
