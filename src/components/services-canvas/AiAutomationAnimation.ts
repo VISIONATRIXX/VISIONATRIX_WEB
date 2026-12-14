@@ -12,7 +12,7 @@ export function renderAiAutomationAnimation({ ctx, width, height, time }: Canvas
     { id: "inbound", label: "WhatsApp Inbound", badge: "INBOUND", x: width * 0.08, y: topY },
     { id: "switch", label: "Has Message?", badge: "IF/ELSE", x: width * 0.23, y: topY },
     { id: "extract", label: "Extract Msg", badge: "PARSER", x: width * 0.39, y: topY },
-    { id: "supabase", label: "Supabase DB", badge: "DB", x: width * 0.54, y: topY },
+    { id: "neon", label: "Neon Postgres", badge: "DB", x: width * 0.54, y: topY },
     { id: "filter", label: "Filter Intent", badge: "FILTER", x: width * 0.69, y: topY },
     { id: "agent", label: "AI Patient Agent", badge: "AGENT", x: width * 0.86, y: topY }
   ];

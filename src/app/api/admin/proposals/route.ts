@@ -6,7 +6,7 @@ import {
   forbiddenOriginResponse,
   getClientIp,
 } from "@/utils/adminAuth";
-import { getSupabaseAdmin } from "@/utils/supabaseServer";
+import { neonQuery } from "@/utils/neon";
 import { logSecurityEvent } from "@/utils/securityLog";
 
 const VALID_STATUSES = ["Pending", "In-Review", "Approved", "Archived"] as const;
@@ -20,12 +20,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const { data, error } = await getSupabaseAdmin()
-      .from("proposals")
-      .select("*")
-      .order("timestamp", { ascending: false });
-
-    if (error) throw error;
+    const data = await neonQuery("SELECT * FROM public.proposals ORDER BY timestamp DESC");
     return NextResponse.json({ data });
   } catch (error) {
     logSecurityEvent({
@@ -62,14 +57,12 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Invalid or missing status value" }, { status: 400 });
     }
 
-    const { data, error } = await getSupabaseAdmin()
-      .from("proposals")
-      .update({ status })
-      .eq("id", body.id.trim())
-      .select();
+    const data = await neonQuery(
+      "UPDATE public.proposals SET status = $1 WHERE id = $2 RETURNING *",
+      [status, body.id.trim()]
+    );
 
-    if (error) throw error;
-    if (!data || data.length === 0) {
+    if (data.length === 0) {
       return NextResponse.json({ error: "Proposal not found" }, { status: 404 });
     }
 
@@ -105,12 +98,8 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Missing or invalid proposal id" }, { status: 400 });
     }
 
-    const { error } = await getSupabaseAdmin()
-      .from("proposals")
-      .delete()
-      .eq("id", body.id.trim());
+    await neonQuery("DELETE FROM public.proposals WHERE id = $1", [body.id.trim()]);
 
-    if (error) throw error;
     logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/proposals", method: "DELETE", detail: `proposal:${body.id.trim()}` });
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1918,7 +1918,7 @@ export default function AdminPage() {
                       </div>
 
                       <div className="flex items-center justify-between text-[8.5px] text-white/50">
-                        <span>SUPABASE STORAGE DUAL-CHANNEL STREAM</span>
+                        <span>NEON POSTGRES + R2 STORAGE STREAM</span>
                         <span className="text-[#c5a880] font-bold">{uploadProgress.percentage === 100 ? "FINISHING UP..." : "TRANSFERRING DATA CHUNKS..."}</span>
                       </div>
                     </div>

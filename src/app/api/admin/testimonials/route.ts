@@ -6,7 +6,7 @@ import {
   forbiddenOriginResponse,
   getClientIp,
 } from "@/utils/adminAuth";
-import { getSupabaseAdmin } from "@/utils/supabaseServer";
+import { neonQuery } from "@/utils/neon";
 import { logSecurityEvent } from "@/utils/securityLog";
 
 interface TestimonialPayload {
@@ -56,14 +56,22 @@ export async function POST(request: Request) {
     }
 
     const sanitized = sanitizeTestimonialInput(body);
-    const { data, error } = await getSupabaseAdmin()
-      .from("testimonials")
-      .insert([sanitized])
-      .select();
+    const data = await neonQuery(
+      `INSERT INTO public.testimonials (quote, author, role, company, rating, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [
+        sanitized.quote,
+        sanitized.author,
+        sanitized.role ?? "",
+        sanitized.company ?? "",
+        sanitized.rating ?? 5,
+        sanitized.is_active ?? true,
+      ]
+    );
 
-    if (error) throw error;
     logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/testimonials", method: "POST", detail: "create_testimonial" });
-    return NextResponse.json({ data: data?.[0] });
+    return NextResponse.json({ data: data[0] });
   } catch (error) {
     logSecurityEvent({
       event: "api_error",
@@ -97,15 +105,33 @@ export async function PUT(request: Request) {
     const { id, ...rawUpdates } = body as Record<string, unknown>;
     const sanitizedUpdates = sanitizeTestimonialInput(rawUpdates);
 
-    const { data, error } = await getSupabaseAdmin()
-      .from("testimonials")
-      .update(sanitizedUpdates)
-      .eq("id", (id as string).trim())
-      .select();
+    const setClauses: string[] = [];
+    const params: unknown[] = [];
 
-    if (error) throw error;
+    const pushField = (col: string, val: unknown) => {
+      params.push(val);
+      setClauses.push(`${col} = $${params.length}`);
+    };
+
+    if (sanitizedUpdates.quote !== undefined) pushField("quote", sanitizedUpdates.quote);
+    if (sanitizedUpdates.author !== undefined) pushField("author", sanitizedUpdates.author);
+    if (sanitizedUpdates.role !== undefined) pushField("role", sanitizedUpdates.role);
+    if (sanitizedUpdates.company !== undefined) pushField("company", sanitizedUpdates.company);
+    if (sanitizedUpdates.rating !== undefined) pushField("rating", sanitizedUpdates.rating);
+    if (sanitizedUpdates.is_active !== undefined) pushField("is_active", sanitizedUpdates.is_active);
+
+    if (setClauses.length === 0) {
+      return NextResponse.json({ error: "No valid fields provided for update" }, { status: 400 });
+    }
+
+    params.push((id as string).trim());
+    const data = await neonQuery(
+      `UPDATE public.testimonials SET ${setClauses.join(", ")} WHERE id = $${params.length} RETURNING *`,
+      params
+    );
+
     logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/testimonials", method: "PUT", detail: `update_testimonial:${id}` });
-    return NextResponse.json({ data: data?.[0] });
+    return NextResponse.json({ data: data[0] });
   } catch (error) {
     logSecurityEvent({
       event: "api_error",
@@ -136,12 +162,8 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Missing or invalid testimonial id" }, { status: 400 });
     }
 
-    const { error } = await getSupabaseAdmin()
-      .from("testimonials")
-      .delete()
-      .eq("id", body.id.trim());
+    await neonQuery("DELETE FROM public.testimonials WHERE id = $1", [body.id.trim()]);
 
-    if (error) throw error;
     logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/testimonials", method: "DELETE", detail: `delete_testimonial:${body.id.trim()}` });
     return NextResponse.json({ success: true });
   } catch (error) {

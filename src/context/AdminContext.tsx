@@ -1,7 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect } from "react";
-import { supabase } from "@/utils/supabase";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { 
   Project, 
   ServiceItem, 
@@ -15,6 +14,7 @@ import {
   initialTestimonials 
 } from "@/data/initialAdminData";
 import {
+  DbProjectRow,
   DbServiceRow,
   DbTestimonialRow,
   mapProjectFromDb,
@@ -96,33 +96,35 @@ export function AdminProvider({
     warn: (...args: unknown[]) => { if (isAdmin) console.warn(...args); },
   };
 
-  // Hydrate public data from Supabase (read-only via anon key — safe with locked RLS)
-  useEffect(() => {
-    async function fetchPublicData() {
-      try {
-        const [projRes, servRes, testRes] = await Promise.all([
-          supabase.from("projects").select("*").order("id", { ascending: true }),
-          supabase.from("services").select("*").order("id", { ascending: true }),
-          supabase.from("testimonials").select("*").order("id", { ascending: true })
-        ]);
-
-        if (projRes.data) {
-          setProjects(projRes.data.map(mapProjectFromDb));
+  const fetchPublicData = useCallback(async () => {
+    try {
+      const res = await fetch("/api/catalog", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          projects?: DbProjectRow[];
+          services?: DbServiceRow[];
+          testimonials?: DbTestimonialRow[];
+        };
+        if (Array.isArray(data.projects)) {
+          setProjects(data.projects.map(mapProjectFromDb));
         }
-        if (servRes.data && servRes.data.length > 0) {
-          setServices(servRes.data.map(mapServiceFromDb));
+        if (Array.isArray(data.services) && data.services.length > 0) {
+          setServices(data.services.map(mapServiceFromDb));
         }
-        if (testRes.data && testRes.data.length > 0) {
-          setTestimonials(testRes.data.map(mapTestimonialFromDb));
+        if (Array.isArray(data.testimonials) && data.testimonials.length > 0) {
+          setTestimonials(data.testimonials.map(mapTestimonialFromDb));
         }
-      } catch (error) {
-        log.warn("Error hydrating public data from Supabase (using fallback local data):", formatErrorMsg(error));
-      } finally {
-        setIsLoaded(true);
       }
+    } catch (error) {
+      log.warn("Error hydrating public data from Neon API (using fallback data):", formatErrorMsg(error));
+    } finally {
+      setIsLoaded(true);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    // Fetch proposals via server API (only for admin visitors to avoid 401 logs on public pages)
+  // Hydrate public catalog via server API + proposals on admin route
+  useEffect(() => {
     async function fetchProposals() {
       try {
         const isAdminRoute = typeof window !== "undefined" && window.location.pathname.startsWith("/admin-1411");
@@ -142,7 +144,7 @@ export function AdminProvider({
 
     fetchPublicData();
     fetchProposals();
-  }, []);
+  }, [fetchPublicData]);
 
   const refreshProposals = async () => {
     try {
@@ -159,74 +161,8 @@ export function AdminProvider({
     }
   };
 
-  // Supabase Realtime subscriptions for live synchronization (public read-only tables)
-  useEffect(() => {
-    const channel = supabase
-      .channel("db-realtime-sync")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "projects" },
-        async () => {
-          try {
-            const { data, error } = await supabase
-              .from("projects")
-              .select("*")
-              .order("id", { ascending: true });
-            if (error) throw error;
-            const mapped = (data || []).map(mapProjectFromDb);
-            setProjects(mapped);
-          } catch (err) {
-            log.error("Realtime projects refresh failed:", formatErrorMsg(err));
-          }
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "services" },
-        (payload) => {
-          if (payload.eventType === "INSERT") {
-            const mapped = mapServiceFromDb(payload.new as DbServiceRow);
-            setServices(prev => {
-              if (prev.some(s => s.id === mapped.id)) return prev;
-              return [...prev, mapped];
-            });
-          } else if (payload.eventType === "UPDATE") {
-            const mapped = mapServiceFromDb(payload.new as DbServiceRow);
-            setServices(prev => prev.map(s => (s.id === mapped.id ? mapped : s)));
-          } else if (payload.eventType === "DELETE") {
-            const oldId = (payload.old as { id: string }).id;
-            setServices(prev => prev.filter(s => s.id !== oldId));
-          }
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "testimonials" },
-        (payload) => {
-          if (payload.eventType === "INSERT") {
-            const mapped = mapTestimonialFromDb(payload.new as DbTestimonialRow);
-            setTestimonials(prev => {
-              if (prev.some(t => t.id === mapped.id)) return prev;
-              return [...prev, mapped];
-            });
-          } else if (payload.eventType === "UPDATE") {
-            const mapped = mapTestimonialFromDb(payload.new as DbTestimonialRow);
-            setTestimonials(prev => prev.map(t => (t.id === mapped.id ? mapped : t)));
-          } else if (payload.eventType === "DELETE") {
-            const oldId = (payload.old as { id: string }).id;
-            setTestimonials(prev => prev.filter(t => t.id !== oldId));
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
-
   // -------------------------------------------------------------
-  // Projects CRUD — via server API routes (service role key)
+  // Projects CRUD — via server API routes (Neon PostgreSQL)
   // -------------------------------------------------------------
   const addProject = async (p: Omit<Project, "id">) => {
     let nextIdNum = 1;
@@ -339,6 +275,8 @@ export function AdminProvider({
       if (!res.ok) {
         setProjects(prevProjects);
         await handleApiFailure(res, "Project reorder server update failed");
+      } else {
+        await fetchPublicData();
       }
     } catch {
       setProjects(prevProjects);

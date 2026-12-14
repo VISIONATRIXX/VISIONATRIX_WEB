@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import net from "net";
-import { getSupabaseAdmin } from "@/utils/supabaseServer";
+import { getNeonSql } from "@/utils/neon";
 import { checkRateLimit, getClientIp } from "@/utils/rateLimiter";
 import { logSecurityEvent } from "@/utils/securityLog";
 
@@ -72,11 +72,12 @@ function isPrivateHost(hostname: string): boolean {
 async function isRegisteredProjectHost(hostname: string): Promise<boolean> {
   const targetHost = hostname.toLowerCase();
   try {
-    const { data, error } = await getSupabaseAdmin()
-      .from("projects")
-      .select("details");
+    const sql = getNeonSql();
+    const data = (await sql.query("SELECT details FROM public.projects")) as Array<{
+      details?: { liveUrl?: string | null } | null;
+    }>;
 
-    if (error || !data) return false;
+    if (!data) return false;
 
     for (const row of data) {
       const liveUrl = (row?.details as { liveUrl?: string | null } | null)?.liveUrl;

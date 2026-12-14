@@ -53,9 +53,9 @@ const EngineStackSection = memo(function EngineStackSection() {
           iconBg: "bg-amber-500/10 border-amber-500/40 text-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.2)]"
         },
         {
-          id: "supabase",
-          name: "SUPABASE VECTOR DB",
-          description: "pgvector embeddings, edge functions & real-time sync state",
+          id: "neon",
+          name: "NEON POSTGRESQL",
+          description: "Serverless Postgres, pgvector embeddings & instant branching",
           iconBg: "bg-emerald-500/10 border-emerald-500/40 text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.2)]"
         },
         {
@@ -298,56 +298,30 @@ const EngineStackSection = memo(function EngineStackSection() {
             <path d="M5.485 23.76c-.568 0-1.026-.207-1.325-.598-.307-.402-.387-.964-.22-1.54l.672-2.315a.605.605 0 00-.1-.536.622.622 0 00-.494-.243H2.085c-.568 0-1.026-.207-1.325-.598-.307-.403-.387-.964-.22-1.54l2.31-7.917.255-.87c.343-1.18 1.592-2.14 2.786-2.14h2.313c.276 0 .519-.18.595-.442l.764-2.633C9.906 1.208 11.155.249 12.35.249l4.945-.008h3.62c.568 0 1.027.206 1.325.597.307.402.387.964.22 1.54l-1.035 3.566c-.343 1.178-1.593 2.137-2.787 2.137l-4.956.01H11.37a.618.618 0 00-.594.441l-1.928 6.604a.605.605 0 00.1.537c.118.153.3.243.495.243l3.275-.006h3.61c.568 0 1.026.206 1.325.598.307.402.387.964.22 1.54l-1.036 3.565c-.342 1.179-1.592 2.138-2.786 2.138l-4.957.01h-3.61z" />
           </svg>
         );
-      case "supabase":
+      case "neon":
         return (
           <svg
             className="w-7 h-7"
-            viewBox="0 0 512 512"
+            viewBox="0 0 24 24"
+            fill="none"
             xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M63.708 110.284c-2.86 3.601-8.658 1.628-8.727-2.97l-1.007-67.251h45.22c8.19 0 12.758 9.46 7.665 15.874l-43.151 54.347z"
-              fill="url(#supabaseLinear1_comp)"
-              fillRule="nonzero"
-              transform="translate(19.834 12.62) scale(4.33237)"
+              d="M4 6.5C4 4.843 7.582 3.5 12 3.5C16.418 3.5 20 4.843 20 6.5V17.5C20 19.157 16.418 20.5 12 20.5C7.582 20.5 4 19.157 4 17.5V6.5Z"
+              stroke="#00E599"
+              strokeWidth="1.6"
+              fill="#00E599"
+              fillOpacity="0.12"
             />
             <path
-              d="M63.708 110.284c-2.86 3.601-8.658 1.628-8.727-2.97l-1.007-67.251h45.22c8.19 0 12.758 9.46 7.665 15.874l-43.151 54.347z"
-              fill="url(#supabaseLinear2_comp)"
-              fillRule="nonzero"
-              transform="translate(19.834 12.62) scale(4.33237)"
+              d="M4 6.5C4 8.157 7.582 9.5 12 9.5C16.418 9.5 20 8.157 20 6.5"
+              stroke="#00E599"
+              strokeWidth="1.6"
             />
             <path
-              d="M216.165 21.593c12.386-15.6 37.51-7.053 37.804 12.867l1.915 291.356H62.426c-35.486 0-55.277-40.984-33.208-68.776L216.165 21.593z"
-              fill="#3ecf8e"
-              fillRule="nonzero"
+              d="M12.6 11.2L9.8 14.8H12.2L11.4 17.8L14.2 14.2H11.8L12.6 11.2Z"
+              fill="#00E599"
             />
-            <defs>
-              <linearGradient
-                id="supabaseLinear1_comp"
-                x1="0"
-                y1="0"
-                x2="1"
-                y2="0"
-                gradientUnits="userSpaceOnUse"
-                gradientTransform="rotate(22.753 -109.622 161.61) scale(43.5812)"
-              >
-                <stop offset="0" stopColor="#249361" />
-                <stop offset="1" stopColor="#3ecf8e" />
-              </linearGradient>
-              <linearGradient
-                id="supabaseLinear2_comp"
-                x1="0"
-                y1="0"
-                x2="1"
-                y2="0"
-                gradientUnits="userSpaceOnUse"
-                gradientTransform="scale(39.0687) rotate(62.022 -.188 1.161)"
-              >
-                <stop offset="0" stopOpacity=".2" />
-                <stop offset="1" stopOpacity="0" />
-              </linearGradient>
-            </defs>
           </svg>
         );
       case "flux":

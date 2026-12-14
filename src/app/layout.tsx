@@ -207,7 +207,7 @@ export default async function RootLayout({
             name: "Do you build secure enterprise and medical visualizations?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: "Yes. We enforce strict compliance and security standards, executing local GPU computations to protect sensitive telemetry data and configuring row-level security (RLS) policies on isolated PostgreSQL/Supabase databases.",
+              text: "Yes. We enforce strict compliance and security standards, executing local GPU computations to protect sensitive telemetry data and configuring strict access policies on isolated Neon PostgreSQL databases.",
             },
           },
         ],

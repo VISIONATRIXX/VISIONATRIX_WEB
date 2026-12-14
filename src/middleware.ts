@@ -15,7 +15,7 @@ export function middleware(request: NextRequest) {
     "media-src 'self' blob: https:",
     "frame-src 'self' https:",
     "frame-ancestors 'none'",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.r2.cloudflarestorage.com https://*.r2.dev",
+    "connect-src 'self' https://*.r2.cloudflarestorage.com https://*.r2.dev",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

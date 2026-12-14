@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/utils/rateLimiter";
-import { getSupabaseAdmin } from "@/utils/supabaseServer";
+import { neonQuery } from "@/utils/neon";
 import { verifySameOrigin, forbiddenOriginResponse } from "@/utils/adminAuth";
 import { logSecurityEvent } from "@/utils/securityLog";
 
@@ -32,7 +32,6 @@ export async function POST(request: Request) {
 
     const { fullName, email, organization, service, details, budget, fileName } = body as Record<string, unknown>;
 
-    // Strict input validation
     if (!fullName || typeof fullName !== "string" || !fullName.trim()) {
       return NextResponse.json({ error: "Full name is required." }, { status: 400 });
     }
@@ -73,23 +72,35 @@ export async function POST(request: Request) {
       status: "Pending",
     };
 
-    const { data, error } = await getSupabaseAdmin()
-      .from("proposals")
-      .insert([sanitizedData])
-      .select("id, timestamp, status");
+    const rows = await neonQuery<{ id: string; timestamp: string; status: string }>(
+      `INSERT INTO public.proposals
+       (full_name, email, organization, service, details, budget, file_name, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, timestamp, status`,
+      [
+        sanitizedData.full_name,
+        sanitizedData.email,
+        sanitizedData.organization,
+        sanitizedData.service,
+        sanitizedData.details,
+        sanitizedData.budget,
+        sanitizedData.file_name,
+        sanitizedData.status,
+      ]
+    );
 
-    if (error) throw error;
+    const inserted = rows[0];
 
     logSecurityEvent({ event: "proposal_submitted", ip, route: "/api/proposals", method: "POST" });
 
     return NextResponse.json(
       {
         success: true,
-        data: data?.[0]
+        data: inserted
           ? {
-              id: data[0].id,
-              timestamp: data[0].timestamp,
-              status: data[0].status,
+              id: inserted.id,
+              timestamp: inserted.timestamp,
+              status: inserted.status,
               full_name: sanitizedData.full_name,
               email: sanitizedData.email,
               organization: sanitizedData.organization,

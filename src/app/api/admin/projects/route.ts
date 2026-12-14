@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "crypto";
 import {
   validateAdminSession,
   unauthorizedResponse,
@@ -7,7 +8,7 @@ import {
   isSafeHttpOrRelativeUrl,
   getClientIp,
 } from "@/utils/adminAuth";
-import { getSupabaseAdmin } from "@/utils/supabaseServer";
+import { neonQuery } from "@/utils/neon";
 import { logSecurityEvent } from "@/utils/securityLog";
 
 interface ProjectPayload {
@@ -126,12 +127,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const { data, error } = await getSupabaseAdmin()
-      .from("projects")
-      .select("*")
-      .order("id", { ascending: true });
-
-    if (error) throw error;
+    const data = await neonQuery("SELECT * FROM public.projects ORDER BY id ASC");
     return NextResponse.json({ data });
   } catch (error) {
     logSecurityEvent({
@@ -170,17 +166,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Invalid or empty project IDs list for reordering" }, { status: 400 });
       }
 
-      const { error: rpcError } = await getSupabaseAdmin().rpc("reorder_projects", { p_ids });
-      if (rpcError) {
-        logSecurityEvent({
-          event: "api_error",
-          ip,
-          route: "/api/admin/projects",
-          method: "POST",
-          detail: `reorder_projects_rpc:${rpcError.message}`,
-        });
-        return NextResponse.json({ error: "Failed to reorder projects" }, { status: 500 });
-      }
+      await neonQuery("SELECT public.reorder_projects($1::text[])", [p_ids]);
       logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/projects", method: "POST", detail: "reorder_projects" });
       return NextResponse.json({ success: true });
     }
@@ -197,14 +183,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: validationErr }, { status: 400 });
     }
 
-    const { data, error } = await getSupabaseAdmin()
-      .from("projects")
-      .insert([sanitized])
-      .select();
+    const id = sanitized.id && sanitized.id.length > 0 ? sanitized.id : crypto.randomUUID();
+    const data = await neonQuery(
+      `INSERT INTO public.projects
+       (id, title, category, categories, subtitle, year, image, tagline, description, bg_gradient, details, metrics)
+       VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb)
+       RETURNING *`,
+      [
+        id,
+        sanitized.title,
+        sanitized.category,
+        JSON.stringify(sanitized.categories || []),
+        sanitized.subtitle ?? "",
+        sanitized.year ?? "2026",
+        sanitized.image ?? "",
+        sanitized.tagline ?? "",
+        sanitized.description ?? "",
+        sanitized.bg_gradient ?? "from-slate-900 via-sky-950 to-[#050507]",
+        JSON.stringify(sanitized.details || {}),
+        JSON.stringify(sanitized.metrics || []),
+      ]
+    );
 
-    if (error) throw error;
-    logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/projects", method: "POST", detail: `create_project:${sanitized.id || "auto"}` });
-    return NextResponse.json({ data: data?.[0] });
+    logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/projects", method: "POST", detail: `create_project:${id}` });
+    return NextResponse.json({ data: data[0] });
   } catch (error) {
     logSecurityEvent({
       event: "api_error",
@@ -241,15 +243,38 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: validationErr }, { status: 400 });
     }
 
-    const { data, error } = await getSupabaseAdmin()
-      .from("projects")
-      .update(sanitizedUpdates)
-      .eq("id", (id as string).trim())
-      .select();
+    const setClauses: string[] = [];
+    const params: unknown[] = [];
 
-    if (error) throw error;
+    const pushField = (col: string, val: unknown, cast = "") => {
+      params.push(val);
+      setClauses.push(`${col} = $${params.length}${cast}`);
+    };
+
+    if (sanitizedUpdates.title !== undefined) pushField("title", sanitizedUpdates.title);
+    if (sanitizedUpdates.category !== undefined) pushField("category", sanitizedUpdates.category);
+    if (sanitizedUpdates.categories !== undefined) pushField("categories", JSON.stringify(sanitizedUpdates.categories), "::jsonb");
+    if (sanitizedUpdates.subtitle !== undefined) pushField("subtitle", sanitizedUpdates.subtitle);
+    if (sanitizedUpdates.year !== undefined) pushField("year", sanitizedUpdates.year);
+    if (sanitizedUpdates.image !== undefined) pushField("image", sanitizedUpdates.image);
+    if (sanitizedUpdates.tagline !== undefined) pushField("tagline", sanitizedUpdates.tagline);
+    if (sanitizedUpdates.description !== undefined) pushField("description", sanitizedUpdates.description);
+    if (sanitizedUpdates.bg_gradient !== undefined) pushField("bg_gradient", sanitizedUpdates.bg_gradient);
+    if (sanitizedUpdates.details !== undefined) pushField("details", JSON.stringify(sanitizedUpdates.details), "::jsonb");
+    if (sanitizedUpdates.metrics !== undefined) pushField("metrics", JSON.stringify(sanitizedUpdates.metrics), "::jsonb");
+
+    if (setClauses.length === 0) {
+      return NextResponse.json({ error: "No valid fields provided for update" }, { status: 400 });
+    }
+
+    params.push((id as string).trim());
+    const data = await neonQuery(
+      `UPDATE public.projects SET ${setClauses.join(", ")} WHERE id = $${params.length} RETURNING *`,
+      params
+    );
+
     logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/projects", method: "PUT", detail: `update_project:${id}` });
-    return NextResponse.json({ data: data?.[0] });
+    return NextResponse.json({ data: data[0] });
   } catch (error) {
     logSecurityEvent({
       event: "api_error",
@@ -280,12 +305,8 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Missing or invalid project id" }, { status: 400 });
     }
 
-    const { error } = await getSupabaseAdmin()
-      .from("projects")
-      .delete()
-      .eq("id", body.id.trim());
+    await neonQuery("DELETE FROM public.projects WHERE id = $1", [body.id.trim()]);
 
-    if (error) throw error;
     logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/projects", method: "DELETE", detail: `delete_project:${body.id.trim()}` });
     return NextResponse.json({ success: true });
   } catch (error) {

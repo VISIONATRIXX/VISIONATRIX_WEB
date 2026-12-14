@@ -6,7 +6,7 @@ import {
   forbiddenOriginResponse,
   getClientIp,
 } from "@/utils/adminAuth";
-import { getSupabaseAdmin } from "@/utils/supabaseServer";
+import { neonQuery } from "@/utils/neon";
 import { logSecurityEvent } from "@/utils/securityLog";
 
 interface ServicePayload {
@@ -82,15 +82,35 @@ export async function PUT(request: Request) {
     const { id, ...rawUpdates } = body as Record<string, unknown>;
     const sanitizedUpdates = sanitizeServiceInput(rawUpdates);
 
-    const { data, error } = await getSupabaseAdmin()
-      .from("services")
-      .update(sanitizedUpdates)
-      .eq("id", (id as string).trim())
-      .select();
+    const setClauses: string[] = [];
+    const params: unknown[] = [];
 
-    if (error) throw error;
+    const pushField = (col: string, val: unknown, cast = "") => {
+      params.push(val);
+      setClauses.push(`${col} = $${params.length}${cast}`);
+    };
+
+    if (sanitizedUpdates.title !== undefined) pushField("title", sanitizedUpdates.title);
+    if (sanitizedUpdates.description !== undefined) pushField("description", sanitizedUpdates.description);
+    if (sanitizedUpdates.icon_name !== undefined) pushField("icon_name", sanitizedUpdates.icon_name);
+    if (sanitizedUpdates.hud_title !== undefined) pushField("hud_title", sanitizedUpdates.hud_title);
+    if (sanitizedUpdates.canvas_type !== undefined) pushField("canvas_type", sanitizedUpdates.canvas_type);
+    if (sanitizedUpdates.hud_items !== undefined) pushField("hud_items", JSON.stringify(sanitizedUpdates.hud_items), "::jsonb");
+    if (sanitizedUpdates.bullets !== undefined) pushField("bullets", sanitizedUpdates.bullets, "::text[]");
+    if (sanitizedUpdates.tools !== undefined) pushField("tools", sanitizedUpdates.tools, "::text[]");
+
+    if (setClauses.length === 0) {
+      return NextResponse.json({ error: "No valid fields provided for update" }, { status: 400 });
+    }
+
+    params.push((id as string).trim());
+    const data = await neonQuery(
+      `UPDATE public.services SET ${setClauses.join(", ")} WHERE id = $${params.length} RETURNING *`,
+      params
+    );
+
     logSecurityEvent({ event: "admin_mutation", ip, route: "/api/admin/services", method: "PUT", detail: `update_service:${id}` });
-    return NextResponse.json({ data: data?.[0] });
+    return NextResponse.json({ data: data[0] });
   } catch (error) {
     logSecurityEvent({
       event: "api_error",

@@ -83,7 +83,7 @@ const FAQSection = memo(function FAQSection() {
     {
       id: "05",
       question: "DO YOU BUILD SECURE ENTERPRISE & MEDICAL VISUALIZATIONS?",
-      answer: "Yes. We enforce strict compliance and security standards, executing local GPU computations to protect sensitive telemetry data and configuring row-level security (RLS) policies on isolated PostgreSQL/Supabase databases."
+      answer: "Yes. We enforce strict compliance and security standards, executing local GPU computations to protect sensitive telemetry data and configuring strict access policies on isolated Neon PostgreSQL databases."
     }
   ];
 

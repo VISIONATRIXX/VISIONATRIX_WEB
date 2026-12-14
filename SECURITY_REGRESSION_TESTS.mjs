@@ -1,5 +1,5 @@
 /**
- * VISIONATRIX WEB — Automated Security Regression Test Suite
+ * VISIONATRIX WEB — Automated Security & Neon Integration Regression Test Suite
  *
  * Runs against a local production build (`next start -p 3199`) and verifies:
  * 1. Authentication & session integrity (forged tokens, expiry, cookie-less rate limiting, revocation)
@@ -8,8 +8,8 @@
  * 4. Stored/Reflected XSS & dangerous URL scheme rejection
  * 5. Upload MIME/extension/size validation (SVG XSS blocked)
  * 6. SSRF & Open Proxy & Sandbox CSP protections
- * 7. Direct Supabase Anon-Key RLS isolation (proposals PII & write lockdown)
- * 8. Security headers & admin cache-control
+ * 7. Neon PostgreSQL catalog isolation (no proposals PII in /api/catalog), parameterized SQLi safety, and authenticated Admin CRUD round-trip
+ * 8. Security headers & admin cache-control (no Supabase remnants in CSP)
  *
  * Usage:
  *   node SECURITY_REGRESSION_TESTS.mjs
@@ -73,11 +73,10 @@ async function runTest(name, fn) {
 async function main() {
   const env = loadEnvLocal();
   const passcode = env.ADMIN_PASSCODE;
-  const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const databaseUrl = env.DATABASE_URL;
 
   assert.ok(passcode, "ADMIN_PASSCODE must be set in .env.local for regression testing");
-  assert.ok(supabaseUrl && supabaseAnonKey, "Supabase public env vars must be set in .env.local");
+  assert.ok(databaseUrl && databaseUrl.includes("neon.tech"), "Neon DATABASE_URL must be set in .env.local");
 
   console.log(`\nStarting Next.js production server on ${BASE_URL}...`);
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], {
@@ -87,7 +86,7 @@ async function main() {
 
   try {
     await waitForServer(`${BASE_URL}/`);
-    console.log("Server ready. Executing security regression suite...\n");
+    console.log("Server ready. Executing security & Neon regression suite...\n");
 
     // ---------------------------------------------------------------
     // 1. Authentication & Session Hardening
@@ -138,7 +137,7 @@ async function main() {
     });
 
     // ---------------------------------------------------------------
-    // 2. Authorization / BFLA / IDOR / Mass Assignment
+    // 2. Authorization / BFLA / IDOR / Mass Assignment / SQLi
     // ---------------------------------------------------------------
     const protectedEndpoints = [
       ["GET", "/api/admin/projects"],
@@ -203,8 +202,8 @@ async function main() {
       assert.equal(res.status, 400);
     });
 
-    await runTest("Mass Assignment: PATCH /api/admin/proposals rejects non-existent ID / invalid status cleanly", async () => {
-      const res = await fetch(`${BASE_URL}/api/admin/proposals`, {
+    await runTest("Mass Assignment & SQLi: PATCH /api/admin/proposals rejects invalid status / SQLi ID safely", async () => {
+      const r1 = await fetch(`${BASE_URL}/api/admin/proposals`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", Cookie: adminCookie },
         body: JSON.stringify({
@@ -213,7 +212,17 @@ async function main() {
           full_name: "MassAssigned",
         }),
       });
-      assert.equal(res.status, 400);
+      assert.equal(r1.status, 400);
+
+      const r2 = await fetch(`${BASE_URL}/api/admin/proposals`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({
+          id: "' OR '1'='1",
+          status: "Approved",
+        }),
+      });
+      assert.equal(r2.status, 404);
     });
 
     // ---------------------------------------------------------------
@@ -258,13 +267,69 @@ async function main() {
       assert.equal(r3.status, 403);
     });
 
-    await runTest("Open Proxy: Arbitrary external domains not in portfolio are blocked (403)", async () => {
+    await runTest("Open Proxy: Arbitrary external domains not in Neon portfolio are blocked (403)", async () => {
       const res = await fetch(`${BASE_URL}/api/proxy?url=${encodeURIComponent("https://evil-phishing.example/")}`);
       assert.equal(res.status, 403);
     });
 
     // ---------------------------------------------------------------
-    // 5. Session Revocation on Logout
+    // 5. Neon Database Integration & Catalog Isolation
+    // ---------------------------------------------------------------
+    await runTest("Neon Catalog: GET /api/catalog returns 18 projects & 10 services with zero proposals PII", async () => {
+      const res = await fetch(`${BASE_URL}/api/catalog`);
+      assert.equal(res.status, 200);
+      const json = await res.json();
+      assert.ok(Array.isArray(json.projects) && json.projects.length >= 18, "Expected >=18 projects from Neon");
+      assert.ok(Array.isArray(json.services) && json.services.length >= 10, "Expected >=10 services from Neon");
+      assert.equal(json.proposals, undefined, "Proposals PII must never be exposed by /api/catalog");
+    });
+
+    await runTest("Neon Admin CRUD: Authenticated create -> update -> delete project round-trip succeeds", async () => {
+      const testId = "__sec_test_proj__";
+      const createRes = await fetch(`${BASE_URL}/api/admin/projects`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({
+          id: testId,
+          title: "NEON TEST PROJECT",
+          category: "WEB DEV",
+          categories: ["WEB DEV"],
+          details: { client: "QA", liveUrl: "https://www.visionatrix.site/" },
+          metrics: [{ label: "DB", value: "Neon" }],
+        }),
+      });
+      assert.equal(createRes.status, 200);
+      const created = await createRes.json();
+      assert.equal(created?.data?.id, testId);
+
+      const updateRes = await fetch(`${BASE_URL}/api/admin/projects`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({ id: testId, title: "NEON TEST UPDATED" }),
+      });
+      assert.equal(updateRes.status, 200);
+      const updated = await updateRes.json();
+      assert.equal(updated?.data?.title, "NEON TEST UPDATED");
+
+      const deleteRes = await fetch(`${BASE_URL}/api/admin/projects`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", Cookie: adminCookie },
+        body: JSON.stringify({ id: testId }),
+      });
+      assert.equal(deleteRes.status, 200);
+    });
+
+    await runTest("Neon Admin Proposals: Authenticated GET /api/admin/proposals returns proposals from Neon", async () => {
+      const res = await fetch(`${BASE_URL}/api/admin/proposals`, {
+        headers: { Cookie: adminCookie },
+      });
+      assert.equal(res.status, 200);
+      const json = await res.json();
+      assert.ok(Array.isArray(json.data) && json.data.length >= 1, "Expected migrated proposals in Neon");
+    });
+
+    // ---------------------------------------------------------------
+    // 6. Session Revocation on Logout
     // ---------------------------------------------------------------
     await runTest("Session Revocation: Token cannot be replayed after DELETE /api/admin/verify", async () => {
       const logoutRes = await fetch(`${BASE_URL}/api/admin/verify`, {
@@ -280,50 +345,12 @@ async function main() {
     });
 
     // ---------------------------------------------------------------
-    // 6. Database RLS Isolation (Direct Anon Key Attack Simulation)
-    // ---------------------------------------------------------------
-    await runTest("DB RLS: Direct anon-key SELECT on proposals PII is blocked", async () => {
-      const res = await fetch(`${supabaseUrl}/rest/v1/proposals?select=*`, {
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
-        },
-      });
-      assert.ok(res.status === 401 || res.status === 403, `Expected 401/403, got ${res.status}`);
-    });
-
-    await runTest("DB RLS: Direct anon-key WRITE on projects/services/testimonials is blocked", async () => {
-      const res = await fetch(`${supabaseUrl}/rest/v1/projects`, {
-        method: "POST",
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ id: "99", title: "PWNED", category: "HACK" }),
-      });
-      assert.ok(res.status === 401 || res.status === 403, `Expected 401/403, got ${res.status}`);
-    });
-
-    await runTest("DB RLS: Direct anon-key RPC reorder_projects is blocked", async () => {
-      const res = await fetch(`${supabaseUrl}/rest/v1/rpc/reorder_projects`, {
-        method: "POST",
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ p_ids: ["01"] }),
-      });
-      assert.ok(res.status === 401 || res.status === 403, `Expected 401/403, got ${res.status}`);
-    });
-
-    // ---------------------------------------------------------------
     // 7. Security Headers
     // ---------------------------------------------------------------
-    await runTest("Headers: Strict CSP, X-Frame-Options, nosniff & admin no-store present", async () => {
+    await runTest("Headers: Strict CSP (no supabase.co, no script-src https:), X-Frame-Options & admin no-store", async () => {
       const homeRes = await fetch(`${BASE_URL}/`);
       const csp = homeRes.headers.get("content-security-policy") || "";
+      assert.ok(!csp.includes("supabase.co"), "Supabase must be removed from CSP connect-src");
       assert.ok(!csp.includes("script-src 'self' 'unsafe-eval' 'unsafe-inline' https:"), "Wildcard https: in script-src must be removed");
       assert.equal(homeRes.headers.get("x-frame-options"), "DENY");
       assert.equal(homeRes.headers.get("x-content-type-options"), "nosniff");
@@ -333,7 +360,7 @@ async function main() {
       assert.ok(cc.includes("no-store"), "Admin route must set Cache-Control: no-store");
     });
 
-    console.log(`\nSecurity Regression Summary: ${passed} passed, ${failed} failed.`);
+    console.log(`\nSecurity & Neon Regression Summary: ${passed} passed, ${failed} failed.`);
     if (failed > 0) {
       process.exitCode = 1;
     }

@@ -1,4 +1,4 @@
-import { supabase } from "@/utils/supabase";
+import { getNeonSql } from "@/utils/neon";
 import { Project, ServiceItem, Testimonial } from "@/types/admin";
 import {
   initialProjects,
@@ -6,6 +6,9 @@ import {
   initialTestimonials,
 } from "@/data/initialAdminData";
 import {
+  DbProjectRow,
+  DbServiceRow,
+  DbTestimonialRow,
   mapProjectFromDb,
   mapServiceFromDb,
   mapTestimonialFromDb,
@@ -18,15 +21,17 @@ export interface PublicCatalogData {
 }
 
 /**
- * Fetches public catalog tables server-side so SSR HTML includes full project,
- * service, and testimonial content for search engines and AI crawlers.
+ * Fetches public catalog tables server-side from Neon PostgreSQL so SSR HTML
+ * includes full project, service, and testimonial content for search engines and AI crawlers.
  */
 export async function fetchInitialPublicCatalog(): Promise<PublicCatalogData> {
   try {
+    const sql = getNeonSql();
+
     const fetchPromise = Promise.all([
-      supabase.from("projects").select("*").order("id", { ascending: true }),
-      supabase.from("services").select("*").order("id", { ascending: true }),
-      supabase.from("testimonials").select("*").order("id", { ascending: true }),
+      sql.query("SELECT * FROM public.projects ORDER BY id ASC"),
+      sql.query("SELECT * FROM public.services ORDER BY id ASC"),
+      sql.query("SELECT * FROM public.testimonials ORDER BY id ASC"),
     ]);
 
     const timeoutPromise = new Promise<null>((resolve) =>
@@ -42,16 +47,21 @@ export async function fetchInitialPublicCatalog(): Promise<PublicCatalogData> {
       };
     }
 
-    const [projRes, servRes, testRes] = result;
+    const [projRows, servRows, testRows] = result as [
+      DbProjectRow[],
+      DbServiceRow[],
+      DbTestimonialRow[],
+    ];
+
     return {
-      projects: projRes.data ? projRes.data.map(mapProjectFromDb) : initialProjects,
+      projects: Array.isArray(projRows) ? projRows.map(mapProjectFromDb) : initialProjects,
       services:
-        servRes.data && servRes.data.length > 0
-          ? servRes.data.map(mapServiceFromDb)
+        Array.isArray(servRows) && servRows.length > 0
+          ? servRows.map(mapServiceFromDb)
           : initialServices,
       testimonials:
-        testRes.data && testRes.data.length > 0
-          ? testRes.data.map(mapTestimonialFromDb)
+        Array.isArray(testRows) && testRows.length > 0
+          ? testRows.map(mapTestimonialFromDb)
           : initialTestimonials,
     };
   } catch {
